@@ -14,11 +14,13 @@ One branch per life chapter:
 - `act4-xcom-paypal` — X.com / PayPal
 - `act5-spacex` — SpaceX (Starlink is in this act)
 - `act6-tesla` — Tesla (SolarCity is in this act)
-- `act7-x-platform` — X / the platform
+- `act7-neuralink` — Neuralink
 - `act8-boring` — The Boring Company
-- `act9-neuralink` — Neuralink
+- `act9-x-platform` — X / the platform
 - `act10-xai` — xAI
 - `act11-mars` — Starship / multiplanetary
+
+Neuralink launched July 2016, The Boring Company December 2016, X in 2022, and xAI in 2023.
 
 ---
 
