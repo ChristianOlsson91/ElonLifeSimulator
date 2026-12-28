@@ -1,7 +1,9 @@
 using System;
+using ElonLifeSim.Core.Content;
 using ElonLifeSim.Core.Models;
 using ElonLifeSim.Core.Services;
 using ElonLifeSim.Unity.Bootstrap;
+using ElonLifeSim.Unity.Characters;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -18,18 +20,20 @@ namespace ElonLifeSim.Unity.UI
         [SerializeField] private Button continueButton;
         [SerializeField] private Transform choicesRoot;
         [SerializeField] private Button choiceButtonPrefab;
+        [SerializeField] private Image portraitImage;
 
         private DialogueRunner _runner;
         private Action _onComplete;
         private Button[] _runtimeChoiceButtons;
 
-        public void Bind(GameObject panel, Text speaker, Text body, Button cont, Transform choicesParent)
+        public void Bind(GameObject panel, Text speaker, Text body, Button cont, Transform choicesParent, Image portrait = null)
         {
             panelRoot = panel;
             speakerText = speaker;
             bodyText = body;
             continueButton = cont;
             choicesRoot = choicesParent;
+            portraitImage = portrait;
             if (continueButton != null)
             {
                 continueButton.onClick.RemoveAllListeners();
@@ -37,6 +41,27 @@ namespace ElonLifeSim.Unity.UI
             }
             if (panelRoot != null)
                 panelRoot.SetActive(false);
+            RefreshPortrait();
+        }
+
+        public void RefreshPortrait()
+        {
+            if (portraitImage == null) return;
+            var session = GameBootstrap.RequireSession();
+            var loc = session?.Travel.CurrentLocationId ?? PrototypeContent.LocationPretoria;
+            var speaker = _runner != null && _runner.CurrentLine != null ? _runner.CurrentLine.Speaker : "";
+            var key = DialoguePortrait.ResourceKey(speaker, loc);
+            var sprite = ElonSpriteCatalog.LoadPortrait(loc);
+            if (sprite == null && !string.IsNullOrEmpty(key))
+                sprite = ElonSpriteCatalog.LoadSprite(key);
+            if (sprite != null)
+            {
+                portraitImage.sprite = sprite;
+                portraitImage.preserveAspect = true;
+                portraitImage.enabled = true;
+                portraitImage.gameObject.SetActive(true);
+                UiTheme.ApplyPointFilter(portraitImage);
+            }
         }
 
         public void Play(DialogueDefinition definition, Action onComplete = null)
@@ -52,13 +77,14 @@ namespace ElonLifeSim.Unity.UI
 
             if (!_runner.Start(definition))
             {
-                Debug.LogWarning("[Dialogue] Failed to start dialogue.");
                 _onComplete?.Invoke();
                 return;
             }
 
+            HudPanelController.Find()?.PrepareForDialogueOrStory();
             if (panelRoot != null)
                 panelRoot.SetActive(true);
+            RefreshPortrait();
             Refresh();
         }
 
@@ -113,6 +139,7 @@ namespace ElonLifeSim.Unity.UI
                     bodyText.text = line != null ? line.Text : "";
                 if (continueButton != null)
                     continueButton.gameObject.SetActive(true);
+                RefreshPortrait();
             }
         }
 
@@ -125,30 +152,29 @@ namespace ElonLifeSim.Unity.UI
             for (int i = 0; i < choices.Count; i++)
             {
                 int index = i;
-                var go = new GameObject($"Choice_{i}", typeof(RectTransform), typeof(Image), typeof(Button));
+                var go = new GameObject($"Choice_{i}", typeof(RectTransform), typeof(Image), typeof(Button),
+                    typeof(LayoutElement));
                 go.transform.SetParent(choicesRoot, false);
                 var rt = go.GetComponent<RectTransform>();
-                rt.sizeDelta = new Vector2(480, 36);
+                rt.sizeDelta = new Vector2(0, DialogueStripLayout.ChoiceRowHeight);
+                var le = go.GetComponent<LayoutElement>();
+                le.minHeight = DialogueStripLayout.ChoiceRowHeight;
+                le.preferredHeight = DialogueStripLayout.ChoiceRowHeight;
+                le.flexibleWidth = 1f;
 
                 var img = go.GetComponent<Image>();
-                img.color = new Color(0.15f, 0.2f, 0.35f, 0.95f);
-
                 var btn = go.GetComponent<Button>();
                 var labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
                 labelGo.transform.SetParent(go.transform, false);
                 var label = labelGo.GetComponent<Text>();
-                label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                if (label.font == null)
-                    label.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
                 label.text = choices[i].Text;
-                label.color = Color.white;
                 label.alignment = TextAnchor.MiddleCenter;
-                label.fontSize = 14;
                 var lrt = labelGo.GetComponent<RectTransform>();
                 lrt.anchorMin = Vector2.zero;
                 lrt.anchorMax = Vector2.one;
-                lrt.offsetMin = Vector2.zero;
-                lrt.offsetMax = Vector2.zero;
+                lrt.offsetMin = new Vector2(8, 0);
+                lrt.offsetMax = new Vector2(-8, 0);
+                UiTheme.StyleChoiceButton(img, btn, label);
 
                 btn.onClick.AddListener(() => _runner.Choose(index));
                 _runtimeChoiceButtons[i] = btn;
