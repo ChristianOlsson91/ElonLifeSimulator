@@ -19,6 +19,7 @@ namespace ElonLifeSim.Core.Services
         public DialogueRunner Dialogue { get; }
         public CompanyManager Companies { get; }
         public Act1Progression Act1 { get; }
+        public CampaignProgression Campaign { get; }
 
         public string ActiveTicketId { get; private set; }
         public bool HasStarted { get; private set; }
@@ -35,7 +36,7 @@ namespace ElonLifeSim.Core.Services
 
         public GameSession()
             : this(new InboxService(), new TravelService(), new DialogueRunner(),
-                new CompanyManager(), new Act1Progression())
+                new CompanyManager(), new Act1Progression(), new CampaignProgression())
         {
         }
 
@@ -44,13 +45,15 @@ namespace ElonLifeSim.Core.Services
             TravelService travel,
             DialogueRunner dialogue,
             CompanyManager companies,
-            Act1Progression act1)
+            Act1Progression act1,
+            CampaignProgression campaign = null)
         {
             Inbox = inbox ?? throw new ArgumentNullException(nameof(inbox));
             Travel = travel ?? throw new ArgumentNullException(nameof(travel));
             Dialogue = dialogue ?? throw new ArgumentNullException(nameof(dialogue));
             Companies = companies ?? throw new ArgumentNullException(nameof(companies));
             Act1 = act1 ?? throw new ArgumentNullException(nameof(act1));
+            Campaign = campaign ?? new CampaignProgression();
             Dialogue.ChoiceMade += OnDialogueChoice;
         }
 
@@ -67,6 +70,7 @@ namespace ElonLifeSim.Core.Services
             Inbox.Clear();
             Companies.Clear();
             Act1.Reset();
+            Campaign.Reset();
             ActiveTicketId = null;
             Zip2TicketsDelivered = false;
             XComTicketsDelivered = false;
@@ -124,6 +128,108 @@ namespace ElonLifeSim.Core.Services
                 difficulty: 1,
                 rewardDescription: "Arrive in Canada · Found Zip2 available"));
             Act1Completed?.Invoke();
+            if (Campaign.HasAct(2))
+                BeginCampaignAct(2);
+        }
+
+        public void BeginCampaignAct(int actNumber)
+        {
+            var act = Campaign.Find(actNumber);
+            if (act == null)
+                return;
+            Campaign.BeginAct(actNumber);
+            if (!string.IsNullOrEmpty(act.LocationId))
+                Travel.Unlock(act.LocationId);
+            foreach (var problem in act.Problems)
+                Inbox.ReceiveTicket(problem.ToTicket());
+        }
+
+        public DialogueDefinition GetCurrentStoryDialogue()
+        {
+            if (!Act1.IsComplete)
+                return GetAct1Dialogue();
+            return Campaign.CurrentBeat?.Dialogue;
+        }
+
+        public bool AdvanceCurrentStoryBeat()
+        {
+            if (!Act1.IsComplete)
+                return AdvanceAct1Beat();
+
+            var act = Campaign.CurrentAct;
+            if (act == null || Campaign.CurrentActBeatsComplete)
+                return false;
+
+            var ok = Campaign.AdvanceBeat();
+            if (ok && Campaign.CurrentActBeatsComplete)
+                OnCampaignActComplete(act);
+            return ok;
+        }
+
+        private void OnCampaignActComplete(CampaignAct act)
+        {
+            if (!string.IsNullOrEmpty(act.UnlockLocationOnComplete))
+                Travel.Unlock(act.UnlockLocationOnComplete);
+
+            if (!string.IsNullOrEmpty(act.HandOffTitle))
+            {
+                string loc = act.UnlockLocationOnComplete ?? act.LocationId;
+                string locName = loc;
+                if (Travel.TryGetLocation(loc, out var location))
+                    locName = location.DisplayName;
+                Inbox.ReceiveTicket(new InboxTicket(
+                    id: act.Id + "_handoff",
+                    companyId: "personal",
+                    companyDisplayName: "Personal Journey",
+                    locationId: loc,
+                    locationDisplayName: locName,
+                    title: act.HandOffTitle,
+                    description: act.HandOffBody ?? act.HandOffTitle,
+                    difficulty: 1,
+                    rewardDescription: "Next chapter"));
+            }
+        }
+
+        public bool CanFoundCompany(string companyId)
+        {
+            if (string.IsNullOrEmpty(companyId))
+                return false;
+            if (companyId == CompanyContent.Zip2)
+                return CanFoundZip2();
+            if (companyId == CompanyContent.XCom)
+                return CanFoundXCom();
+            if (!Companies.TryGet(companyId, out var c))
+                return false;
+            if (c.Status != CompanyStatus.NotFounded)
+                return false;
+            foreach (var act in Campaign.Acts)
+            {
+                if (act.CompanyId == companyId && !string.IsNullOrEmpty(act.FoundActionLabel))
+                    return Campaign.IsActComplete(act.Number - 1) || Act1.IsComplete && act.Number == 2;
+            }
+            return false;
+        }
+
+        public bool FoundCompany(string companyId)
+        {
+            if (companyId == CompanyContent.Zip2)
+                return FoundZip2();
+            if (companyId == CompanyContent.XCom)
+                return FoundXCom();
+            if (!CanFoundCompany(companyId))
+                return false;
+
+            int money = 40;
+            foreach (var act in Campaign.Acts)
+            {
+                if (act.CompanyId == companyId)
+                    money = act.FoundStartingMoney > 0 ? act.FoundStartingMoney : 40;
+            }
+
+            if (!Companies.Found(companyId, money))
+                return false;
+            CompanyFounded?.Invoke(companyId);
+            return true;
         }
 
         private void ArchiveAct1Clippings()
@@ -152,7 +258,7 @@ namespace ElonLifeSim.Core.Services
 
         public bool FoundZip2()
         {
-            if (!Act1.Zip2FoundingUnlocked && !Act1.IsComplete)
+            if (!CanFoundZip2())
                 return false;
             if (!Companies.Found(CompanyContent.Zip2, startingMoney: 25))
                 return false;
@@ -215,7 +321,7 @@ namespace ElonLifeSim.Core.Services
 
         public bool TryGetProblem(string problemId, out ProblemDefinition problem)
         {
-            return CompanyProblemsContent.TryGet(problemId, out problem);
+            return CampaignContent.TryGetProblem(problemId, out problem);
         }
 
         public bool AcceptTicket(string ticketId)
@@ -298,7 +404,7 @@ namespace ElonLifeSim.Core.Services
         {
             if (string.IsNullOrEmpty(ticketId))
                 return false;
-            if (!CompanyProblemsContent.TryGet(ticketId, out var problem))
+            if (!CampaignContent.TryGetProblem(ticketId, out var problem))
                 return false;
             if (choiceIndex < 0 || choiceIndex >= problem.Choices.Count)
                 return false;
@@ -358,6 +464,8 @@ namespace ElonLifeSim.Core.Services
 
         public bool CanFoundZip2()
         {
+            if (Campaign.HasAct(2) && !Campaign.IsActComplete(2))
+                return false;
             if (!Act1.IsComplete && !Act1.Zip2FoundingUnlocked)
                 return false;
             if (!Companies.TryGet(CompanyContent.Zip2, out var z))
@@ -378,7 +486,7 @@ namespace ElonLifeSim.Core.Services
 
         public IReadOnlyList<ProblemDefinition> ListKnownProblems()
         {
-            return CompanyProblemsContent.CreateAll();
+            return CampaignContent.CreateAllProblems();
         }
 
         public SessionSave CaptureSave()
@@ -396,9 +504,12 @@ namespace ElonLifeSim.Core.Services
                 ActiveTicketId = ActiveTicketId ?? string.Empty,
                 Zip2TicketsDelivered = Zip2TicketsDelivered,
                 XComTicketsDelivered = XComTicketsDelivered,
-                HighestCompletedAct = Act1.IsComplete ? 1 : 0,
-                CurrentCampaignAct = Act1.IsComplete ? 2 : 1,
-                CampaignBeatIndex = 0
+                HighestCompletedAct = Campaign.HighestCompleted > 0
+                    ? Campaign.HighestCompleted
+                    : (Act1.IsComplete ? 1 : 0),
+                CurrentCampaignAct = Campaign.CurrentActNumber,
+                CampaignBeatIndex = Campaign.BeatIndex,
+                CompletedCampaignActs = string.Join(",", Campaign.CompletedActs)
             };
 
             var unlocked = new List<string>();
@@ -421,6 +532,7 @@ namespace ElonLifeSim.Core.Services
             Inbox.Clear();
             Companies.Clear();
             Act1.Reset();
+            Campaign.Reset();
             ActiveTicketId = null;
             LastResolutionNarration = null;
 
@@ -464,6 +576,17 @@ namespace ElonLifeSim.Core.Services
             ActiveTicketId = string.IsNullOrEmpty(save.ActiveTicketId) ? null : save.ActiveTicketId;
             Zip2TicketsDelivered = save.Zip2TicketsDelivered;
             XComTicketsDelivered = save.XComTicketsDelivered;
+            var completed = new List<int>();
+            if (!string.IsNullOrEmpty(save.CompletedCampaignActs))
+            {
+                foreach (var part in save.CompletedCampaignActs.Split(','))
+                {
+                    int n;
+                    if (int.TryParse(part, out n))
+                        completed.Add(n);
+                }
+            }
+            Campaign.Restore(save.CurrentCampaignAct, save.CampaignBeatIndex, completed);
             HasStarted = true;
             SessionStarted?.Invoke();
             return true;

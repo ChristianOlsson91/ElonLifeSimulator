@@ -62,6 +62,7 @@ namespace ElonLifeSim.Core.Tests
             Run("ElonEra_LocationMappingAndResourceKeys", TestElonEraLocationMappingAndResourceKeys);
             Run("ElonEra_SwapOnTravelLocationChanged", TestElonEraSwapOnTravelLocationChanged);
             Run("SaveLoad_RoundTrip_PreservesAct1AndLocation", TestSaveLoadRoundTrip);
+            Run("Act2_Canada_BeatsUnlockPaloAlto", TestAct2Canada);
             Run("HudExclusivity_ToggleOpenCloseAndDialogueClears", TestHudPanelExclusivity);
             Run("HudExclusivity_MenuAndStory", TestHudPanelMenuAndStory);
             Run("UiStyleTokens_HierarchyAndCopy", TestUiStyleTokens);
@@ -194,7 +195,9 @@ namespace ElonLifeSim.Core.Tests
         {
             var session = new GameSession();
             session.StartNewGame();
-            Assert(session.Companies.Count == 2, "two companies");
+            Assert(session.Companies.Count == 3, "personal + zip2 + xcom");
+            Assert(session.Companies.TryGet(CompanyContent.Personal, out var personal), "personal");
+            Assert(personal.Status == CompanyStatus.Active, "personal active");
             Assert(session.Companies.TryGet(CompanyContent.Zip2, out var z), "zip2");
             Assert(z.Status == CompanyStatus.NotFounded, "zip2 not founded");
             Assert(session.Companies.TryGet(CompanyContent.XCom, out var x), "xcom");
@@ -206,7 +209,7 @@ namespace ElonLifeSim.Core.Tests
             var session = new GameSession();
             session.StartNewGame();
             Assert(!session.FoundZip2(), "cannot found before act1");
-            CompleteAct1(session);
+            CompleteThroughCanada(session);
             Assert(session.CanFoundZip2(), "can found");
             Assert(session.FoundZip2(), "found");
             Assert(session.Companies.TryGet(CompanyContent.Zip2, out var z), "get");
@@ -263,7 +266,7 @@ namespace ElonLifeSim.Core.Tests
         {
             var session = new GameSession();
             session.StartNewGame();
-            CompleteAct1(session);
+            CompleteThroughCanada(session);
             int before = session.Inbox.Count;
             Assert(session.FoundZip2(), "found");
             Assert(session.Zip2TicketsDelivered, "flag");
@@ -356,7 +359,7 @@ namespace ElonLifeSim.Core.Tests
             Assert(session.HasStarted, "started");
             Assert(session.Act1.CurrentBeat == Act1Progression.Beat.HomeChoice, "act1 start");
 
-            CompleteAct1(session);
+            CompleteThroughCanada(session);
             Assert(session.Act1.CanadaUnlocked || session.Travel.IsUnlocked(PrototypeContent.LocationToronto), "canada");
             Assert(session.TravelTo(PrototypeContent.LocationToronto), "to canada");
 
@@ -378,11 +381,22 @@ namespace ElonLifeSim.Core.Tests
             Assert(session.Act1.IsComplete, "act1 should complete");
         }
 
+        private static void CompleteThroughCanada(GameSession session)
+        {
+            CompleteAct1(session);
+            if (!session.Campaign.HasAct(2))
+                return;
+            int guard = 0;
+            while (!session.Campaign.IsActComplete(2) && guard++ < 20)
+                Assert(session.AdvanceCurrentStoryBeat(), "advance canada");
+            Assert(session.Campaign.IsActComplete(2), "canada complete");
+        }
+
         private static GameSession PrepareWithZip2()
         {
             var session = new GameSession();
             session.StartNewGame();
-            CompleteAct1(session);
+            CompleteThroughCanada(session);
             Assert(session.FoundZip2(), "found zip2");
             return session;
         }
@@ -446,7 +460,7 @@ namespace ElonLifeSim.Core.Tests
             // Spot-check path: Act1 → travel completes guide → FoundZip2 → selection prefers Pending Zip2
             var session = new GameSession();
             session.StartNewGame();
-            CompleteAct1(session);
+            CompleteThroughCanada(session);
             session.AcceptTicket("act1_travel_canada");
             session.TravelToActiveTicketLocation();
             Assert(session.FoundZip2(), "found zip2");
@@ -457,7 +471,7 @@ namespace ElonLifeSim.Core.Tests
             Assert(selected != "act1_travel_canada", "must not stick on completed guide");
             Assert(session.Inbox.TryGet(selected, out var t), "selected exists");
             Assert(t.Status == TicketStatus.Pending, "selected pending");
-            Assert(t.CompanyId == CompanyContent.Zip2, "zip2 problem");
+            Assert(t.CompanyId == CompanyContent.Zip2 || t.CompanyId == CompanyContent.Personal, "pending problem");
             Assert(session.TryGetProblem(selected, out _), "is company problem");
         }
 
@@ -596,6 +610,21 @@ namespace ElonLifeSim.Core.Tests
                 "LocationChanged portrait palo");
             Assert(ElonEraResolver.EraFolderForLocation(travel.CurrentLocationId) == "03_early_2000s",
                 "current after palo");
+        }
+
+        private static void TestAct2Canada()
+        {
+            var session = new GameSession();
+            session.StartNewGame();
+            CompleteAct1(session);
+            Assert(session.Campaign.HasAct(2), "act 2 present");
+            Assert(session.Campaign.CurrentActNumber == 2, "act 2 started");
+            Assert(!session.CanFoundZip2(), "zip2 waits for canada chapter");
+            Assert(session.GetCurrentStoryDialogue() != null, "canada dialogue");
+            CompleteThroughCanada(session);
+            Assert(session.Travel.IsUnlocked(PrototypeContent.LocationPaloAlto), "palo alto unlocked");
+            Assert(session.Inbox.TryGet("canada_odd_job_wages", out _), "canada problem");
+            Assert(session.CanFoundZip2(), "zip2 after canada");
         }
 
         private static void TestSaveLoadRoundTrip()
