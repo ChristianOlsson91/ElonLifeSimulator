@@ -1,4 +1,5 @@
 using System.Text;
+using ElonLifeSim.Core.Content;
 using ElonLifeSim.Core.Models;
 using ElonLifeSim.Core.Services;
 using ElonLifeSim.Unity.Bootstrap;
@@ -138,10 +139,34 @@ namespace ElonLifeSim.Unity.UI
             if (_session.CanFoundXCom())
                 sb.AppendLine("Zip2 is sold. X.com can be founded next.");
 
+            var current = _session.Campaign.CurrentAct;
+            if (current != null && !string.IsNullOrEmpty(current.FoundActionLabel) &&
+                current.CompanyId != CompanyContent.Zip2 && current.CompanyId != CompanyContent.XCom &&
+                _session.CanFoundCompany(current.CompanyId))
+            {
+                sb.AppendLine("Ready: " + current.FoundActionLabel);
+            }
+
             bodyText.text = sb.ToString();
 
             if (foundZip2Button != null)
-                foundZip2Button.interactable = _session.CanFoundZip2();
+            {
+                if (current != null && !string.IsNullOrEmpty(current.FoundActionLabel) &&
+                    current.CompanyId != CompanyContent.Zip2 && current.CompanyId != CompanyContent.XCom)
+                {
+                    foundZip2Button.interactable = _session.CanFoundCompany(current.CompanyId);
+                    var label = foundZip2Button.GetComponentInChildren<UnityEngine.UI.Text>();
+                    if (label != null)
+                        label.text = current.FoundActionLabel;
+                }
+                else
+                {
+                    foundZip2Button.interactable = _session.CanFoundZip2();
+                    var label = foundZip2Button.GetComponentInChildren<UnityEngine.UI.Text>();
+                    if (label != null)
+                        label.text = "Found Zip2";
+                }
+            }
             if (foundXComButton != null)
                 foundXComButton.interactable = _session.CanFoundXCom();
         }
@@ -162,7 +187,12 @@ namespace ElonLifeSim.Unity.UI
         private void OnFoundZip2()
         {
             if (_session == null) return;
-            if (_session.FoundZip2())
+            var current = _session.Campaign.CurrentAct;
+            bool later = current != null && !string.IsNullOrEmpty(current.CompanyId) &&
+                         current.CompanyId != CompanyContent.Zip2 &&
+                         current.CompanyId != CompanyContent.XCom;
+            bool ok = later ? _session.FoundCompany(current.CompanyId) : _session.FoundZip2();
+            if (ok)
             {
                 FindFirstObjectByType<InboxUI>()?.Show();
                 Refresh();

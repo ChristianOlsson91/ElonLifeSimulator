@@ -197,7 +197,7 @@ namespace ElonLifeSim.Core.Tests
         {
             var session = new GameSession();
             session.StartNewGame();
-            Assert(session.Companies.Count == 3, "personal + zip2 + xcom");
+            Assert(session.Companies.Count >= 3, "personal + zip2 + xcom + later firms");
             Assert(session.Companies.TryGet(CompanyContent.Personal, out var personal), "personal");
             Assert(personal.Status == CompanyStatus.Active, "personal active");
             Assert(session.Companies.TryGet(CompanyContent.Zip2, out var z), "zip2");

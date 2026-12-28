@@ -20,5 +20,26 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/SpaceX_Hawthorne.unity
     guid: a5555555555555555555555555555555
+  - enabled: 1
+    path: Assets/Scenes/Tesla_Fremont.unity
+    guid: a6666666666666666666666666666666
+  - enabled: 1
+    path: Assets/Scenes/Neuralink_SouthSF.unity
+    guid: a7777777777777777777777777777777
+  - enabled: 1
+    path: Assets/Scenes/Boring_Hawthorne.unity
+    guid: a8888888888888888888888888888888
+  - enabled: 1
+    path: Assets/Scenes/X_SanFrancisco.unity
+    guid: a9999999999999999999999999999999
+  - enabled: 1
+    path: Assets/Scenes/xAI_BayArea.unity
+    guid: aa101010101010101010101010101010
+  - enabled: 1
+    path: Assets/Scenes/Starbase_Texas.unity
+    guid: aa111111111111111111111111111111
+  - enabled: 1
+    path: Assets/Scenes/Mars_Surface.unity
+    guid: aa121212121212121212121212121212
   m_configObjects: {}
 
