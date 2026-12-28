@@ -9,7 +9,7 @@ namespace ElonLifeSim.Core.Content
     /// </summary>
     public static class CampaignContent
     {
-        public const int HighestPlayableAct = 7;
+        public const int HighestPlayableAct = 8;
 
         public static IReadOnlyList<CampaignAct> CreatePlayableActs()
         {
@@ -26,6 +26,8 @@ namespace ElonLifeSim.Core.Content
                 acts.Add(Act06Content.CreateAct());
             if (HighestPlayableAct >= 7)
                 acts.Add(Act07Content.CreateAct());
+            if (HighestPlayableAct >= 8)
+                acts.Add(Act08Content.CreateAct());
             return acts;
         }
 
