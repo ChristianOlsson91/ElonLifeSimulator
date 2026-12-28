@@ -73,3 +73,11 @@ Old branches were not deleted and were not rewritten.
 - Esc on Inbox / Map / Companies / Story / Resolve returns to Menu.
 - Panels are 720×480, centered.
 - Era-jump remains only on `debug-era-jump`.
+
+## Delivered on the stacked branches
+
+Act 11 (`cursor/act11-mars-7aa2`) contains the full campaign: Acts 1–11, save/load, Esc menu, and placeholder scenes for Hawthorne, Tesla, Neuralink, Boring, X, xAI, Starbase, and Mars.
+
+Core tests: `dotnet run --project Core.Tests -c Release` — 45 passed on Act 11.
+
+Unity Editor 6000.1.3f1 compile and Play Mode were **not** run in this environment (no Unity install). Christian should open each act branch in the Editor and Play from `MainMenu`.
