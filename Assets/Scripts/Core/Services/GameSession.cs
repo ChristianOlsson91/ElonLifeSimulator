@@ -171,6 +171,10 @@ namespace ElonLifeSim.Core.Services
             if (!string.IsNullOrEmpty(act.UnlockLocationOnComplete))
                 Travel.Unlock(act.UnlockLocationOnComplete);
 
+            int next = act.Number + 1;
+            if (Campaign.HasAct(next))
+                BeginCampaignAct(next);
+
             if (!string.IsNullOrEmpty(act.HandOffTitle))
             {
                 string loc = act.UnlockLocationOnComplete ?? act.LocationId;

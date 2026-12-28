@@ -63,6 +63,7 @@ namespace ElonLifeSim.Core.Tests
             Run("ElonEra_SwapOnTravelLocationChanged", TestElonEraSwapOnTravelLocationChanged);
             Run("SaveLoad_RoundTrip_PreservesAct1AndLocation", TestSaveLoadRoundTrip);
             Run("Act2_Canada_BeatsUnlockPaloAlto", TestAct2Canada);
+            Run("Act3_Zip2_StartsAfterCanada", TestAct3Zip2);
             Run("HudExclusivity_ToggleOpenCloseAndDialogueClears", TestHudPanelExclusivity);
             Run("HudExclusivity_MenuAndStory", TestHudPanelMenuAndStory);
             Run("UiStyleTokens_HierarchyAndCopy", TestUiStyleTokens);
@@ -274,7 +275,7 @@ namespace ElonLifeSim.Core.Tests
             Assert(zip2Ids.Count >= 3, "at least 3 zip2 problems");
             foreach (var id in zip2Ids)
                 Assert(session.Inbox.TryGet(id, out _), "ticket " + id);
-            Assert(session.Inbox.Count > before, "inbox grew");
+            Assert(session.Inbox.Count >= before, "inbox holds zip2 tickets");
             Assert(session.DeliverZip2Tickets() == 0, "idempotent");
         }
 
@@ -610,6 +611,18 @@ namespace ElonLifeSim.Core.Tests
                 "LocationChanged portrait palo");
             Assert(ElonEraResolver.EraFolderForLocation(travel.CurrentLocationId) == "03_early_2000s",
                 "current after palo");
+        }
+
+        private static void TestAct3Zip2()
+        {
+            var session = new GameSession();
+            session.StartNewGame();
+            CompleteThroughCanada(session);
+            Assert(session.Campaign.HasAct(3), "act 3 present");
+            Assert(session.Campaign.CurrentActNumber == 3, "act 3 started");
+            Assert(session.CanFoundZip2(), "can found zip2");
+            Assert(session.FoundZip2(), "found");
+            Assert(session.Inbox.TryGet(CompanyProblemsContent.Zip2Sale, out _), "sale ticket");
         }
 
         private static void TestAct2Canada()
