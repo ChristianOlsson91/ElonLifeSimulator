@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using ElonLifeSim.Core.Content;
 using ElonLifeSim.Core.Models;
@@ -56,6 +57,29 @@ namespace ElonLifeSim.Core.Tests
             Run("AfterZip2Found_PendingZip2Selectable", TestAfterZip2PendingSelectable);
             Run("TravelMapSelection_FreeTravelAmongUnlocked", TestFreeMapTravelSelection);
             Run("Session_FreeTravel_AfterAct1WithoutTicket", TestSessionFreeTravelAfterAct1);
+
+            // Elon era swap: shipped location → era (+ resource keys); act hook ignored
+            Run("ElonEra_LocationMappingAndResourceKeys", TestElonEraLocationMappingAndResourceKeys);
+            Run("ElonEra_SwapOnTravelLocationChanged", TestElonEraSwapOnTravelLocationChanged);
+            Run("SaveLoad_RoundTrip_PreservesAct1AndLocation", TestSaveLoadRoundTrip);
+            Run("HudExclusivity_ToggleOpenCloseAndDialogueClears", TestHudPanelExclusivity);
+            Run("HudExclusivity_MenuAndStory", TestHudPanelMenuAndStory);
+            Run("UiStyleTokens_HierarchyAndCopy", TestUiStyleTokens);
+            Run("TopBarLayout_InboxFullyVisible_EqualButtons", TestTopBarLayoutNoClip);
+            Run("HudStatusCopy_Act1Pretoria", TestHudStatusCopy);
+            Run("WorldBackdrop_PretoriaNotEditorGray", TestWorldBackdropPretoria);
+            Run("HudNavHighlight_AndSheetCloseToWorld", TestHudNavHighlightAndSheetClose);
+            Run("DialogueStrip_StaysBelowTopBar", TestDialogueStripBelowTopBar);
+            Run("HudSource_WiresTopBarAndBackdrop", TestHudSourceWiresLayout);
+            Run("UiTokens_AaaPaletteTypeMotionDimFilter", TestAaaThemeTokens);
+            Run("TitleScreen_TaglineAndCtas", TestTitleScreenCopy);
+            Run("WorldBackdrop_HorizonLineAndVignette", TestWorldHorizonLine);
+            Run("WorldBackdrop_SideVignetteLeavesWorldVisible", TestSideVignetteLeavesWorld);
+            Run("HoverOutline_RestoresPrimaryRestAfterHover", TestHoverOutlineRestoresRest);
+            Run("HudStatusCopy_Act1HomeNoDebugSuffix", TestHudStatusCopyAct1Home);
+            Run("DialogueStrip_IsBottomBandNotHalfFrame", TestDialogueStripIsBottomBand);
+            Run("DialoguePortrait_UsesShippedEraKey", TestDialoguePortraitKey);
+            Run("WorldBackdrop_WallAndFeetOnGround", TestWorldWallAndFeet);
 
             Console.WriteLine();
             Console.WriteLine($"Results: {_passed} passed, {_failed} failed");
@@ -134,27 +158,18 @@ namespace ElonLifeSim.Core.Tests
         {
             var act1 = new Act1Progression();
             act1.Begin();
-            Assert(act1.CurrentBeat == Act1Progression.Beat.HomeIntro, "home");
+            Assert(act1.CurrentBeat == Act1Progression.Beat.HomeChoice, "home");
             Assert(act1.GetCurrentDialogue() != null, "home dialogue");
-            Assert(act1.GetCurrentDialogue().Id == "act1_home_intro", "home id");
+            Assert(act1.GetCurrentDialogue().Id == "act1_home_choice", "home id");
 
-            Assert(act1.Advance(), "to school");
-            Assert(act1.CurrentBeat == Act1Progression.Beat.SchoolStaircase, "school");
-            Assert(act1.GetCurrentDialogue().Id == "act1_school_staircase", "school id");
+            foreach (var beat in Act1Progression.OrderedBeats)
+            {
+                Assert(act1.CurrentBeat == beat, "beat " + beat);
+                Assert(act1.GetCurrentDialogue() != null, "dialogue " + beat);
+                Assert(act1.Advance(), "advance " + beat);
+            }
 
-            Assert(act1.Advance(), "to library");
-            Assert(act1.CurrentBeat == Act1Progression.Beat.LibraryEncyclopedia, "library");
-            Assert(act1.GetCurrentDialogue().Id == "act1_library_encyclopedia", "lib id");
-
-            Assert(act1.Advance(), "to tech");
-            Assert(act1.CurrentBeat == Act1Progression.Beat.RocketsComputersPhysics, "tech");
-            Assert(act1.GetCurrentDialogue().Id == "act1_rockets_computers_physics", "tech id");
-
-            Assert(act1.Advance(), "to leave");
-            Assert(act1.CurrentBeat == Act1Progression.Beat.LeaveForCanada, "leave");
-            Assert(act1.GetCurrentDialogue().Id == "act1_leave_for_canada", "leave id");
-
-            Assert(act1.Advance(), "complete");
+            Assert(act1.IsComplete, "complete");
             Assert(act1.IsComplete, "complete");
             Assert(act1.CanadaUnlocked, "canada flag");
             Assert(act1.Zip2FoundingUnlocked, "zip2 flag");
@@ -339,7 +354,7 @@ namespace ElonLifeSim.Core.Tests
             var session = new GameSession();
             session.StartNewGame();
             Assert(session.HasStarted, "started");
-            Assert(session.Act1.CurrentBeat == Act1Progression.Beat.HomeIntro, "act1 start");
+            Assert(session.Act1.CurrentBeat == Act1Progression.Beat.HomeChoice, "act1 start");
 
             CompleteAct1(session);
             Assert(session.Act1.CanadaUnlocked || session.Travel.IsUnlocked(PrototypeContent.LocationToronto), "canada");
@@ -463,6 +478,8 @@ namespace ElonLifeSim.Core.Tests
 
             var next = TravelMapSelection.SelectNext(unlocked, travel.CurrentLocationId, target);
             Assert(!string.IsNullOrEmpty(next), "next target");
+            var prev = TravelMapSelection.SelectPrevious(unlocked, travel.CurrentLocationId, next);
+            Assert(prev == target, "previous returns to prior target");
 
             // Free travel without a ticket
             Assert(travel.TravelTo(target), "free travel");
@@ -487,6 +504,553 @@ namespace ElonLifeSim.Core.Tests
             Assert(target == PrototypeContent.LocationToronto, "target canada");
             Assert(session.TravelTo(target), "session free travel");
             Assert(session.Travel.CurrentLocationId == PrototypeContent.LocationToronto, "at canada free");
+        }
+
+        private static void TestElonEraLocationMappingAndResourceKeys()
+        {
+            var pret = ElonEraResolver.EraFolderForLocation(PrototypeContent.LocationPretoria);
+            var tor = ElonEraResolver.EraFolderForLocation(PrototypeContent.LocationToronto);
+            var palo = ElonEraResolver.EraFolderForLocation(PrototypeContent.LocationPaloAlto);
+            var unknown = ElonEraResolver.EraFolderForLocation("not_a_place");
+            var missing = ElonEraResolver.EraFolderForLocation(null);
+
+            Assert(pret == "01_young_sa", "pretoria → school era, got " + pret);
+            Assert(tor == "02_young_adult_90s", "toronto → 90s era, got " + tor);
+            Assert(palo == "03_early_2000s", "palo alto → early-2000s era, got " + palo);
+            Assert(unknown == "04_modern", "unknown → modern, got " + unknown);
+            Assert(missing == "04_modern", "null → modern, got " + missing);
+            Assert(pret != tor && tor != palo && pret != palo, "named location eras must differ");
+
+            Assert(ElonEraResolver.IdleResourceKey(PrototypeContent.LocationPretoria)
+                   == "Characters/Elon/01_young_sa/elon_young_sa_idle", "pretoria idle key");
+            Assert(ElonEraResolver.PortraitResourceKey(PrototypeContent.LocationPretoria)
+                   == "Characters/Elon/01_young_sa/elon_young_sa_portrait", "pretoria portrait key");
+            Assert(ElonEraResolver.WalkResourceKey(PrototypeContent.LocationPretoria, 0)
+                   == "Characters/Elon/01_young_sa/walk/elon_young_sa_walk_00", "pretoria walk_00 key");
+
+            Assert(ElonEraResolver.IdleResourceKey(PrototypeContent.LocationToronto)
+                   == "Characters/Elon/02_young_adult_90s/elon_young_adult_idle", "toronto idle key");
+            Assert(ElonEraResolver.PortraitResourceKey(PrototypeContent.LocationToronto)
+                   == "Characters/Elon/02_young_adult_90s/elon_young_adult_portrait", "toronto portrait key");
+            Assert(ElonEraResolver.WalkResourceKey(PrototypeContent.LocationToronto, 1)
+                   == "Characters/Elon/02_young_adult_90s/walk/elon_young_adult_walk_01", "toronto walk_01 key");
+
+            Assert(ElonEraResolver.IdleResourceKey(PrototypeContent.LocationPaloAlto)
+                   == "Characters/Elon/03_early_2000s/elon_early2000s_idle", "palo idle key");
+            Assert(ElonEraResolver.PortraitResourceKey(PrototypeContent.LocationPaloAlto)
+                   == "Characters/Elon/03_early_2000s/elon_early2000s_portrait", "palo portrait key");
+            Assert(ElonEraResolver.WalkResourceKey(PrototypeContent.LocationPaloAlto, 0)
+                   == "Characters/Elon/03_early_2000s/walk/elon_early2000s_walk_00", "palo walk_00 key");
+
+            Assert(ElonEraResolver.IdleResourceKey("somewhere_else")
+                   == "Characters/Elon/04_modern/elon_modern_idle", "default idle key");
+            Assert(ElonEraResolver.EraFolderForLocation("mars") == "05_mars", "mars location selects mars era");
+
+            // Act hook exists but must not change Pretoria / Toronto / Palo Alto.
+            Assert(ElonEraResolver.EraFolderForLocation(PrototypeContent.LocationPretoria, "act8_mars") == pret,
+                "actId must not override Pretoria");
+            Assert(ElonEraResolver.EraFolderForLocation(PrototypeContent.LocationToronto, "act3") == tor,
+                "actId must not override Toronto");
+            Assert(ElonEraResolver.EraFolderForLocation(PrototypeContent.LocationPaloAlto, "act8") == palo,
+                "actId must not override Palo Alto");
+            Assert(ElonEraResolver.IdleResourceKey(PrototypeContent.LocationPretoria, "act8")
+                   == ElonEraResolver.IdleResourceKey(PrototypeContent.LocationPretoria),
+                "actId must not change Pretoria idle key");
+        }
+
+        private static void TestElonEraSwapOnTravelLocationChanged()
+        {
+            var travel = new TravelService();
+            travel.RegisterLocations(PrototypeContent.CreateLocations());
+            travel.SetStartingLocation(PrototypeContent.LocationPretoria);
+            travel.Unlock(PrototypeContent.LocationToronto);
+            travel.Unlock(PrototypeContent.LocationPaloAlto);
+
+            string eraFromEvent = null;
+            string idleFromEvent = null;
+            string portraitFromEvent = null;
+            travel.LocationChanged += (_, newId) =>
+            {
+                eraFromEvent = ElonEraResolver.EraFolderForLocation(newId);
+                idleFromEvent = ElonEraResolver.IdleResourceKey(newId);
+                portraitFromEvent = ElonEraResolver.PortraitResourceKey(newId);
+            };
+
+            Assert(ElonEraResolver.EraFolderForLocation(travel.CurrentLocationId) == "01_young_sa",
+                "start Pretoria school era");
+
+            Assert(travel.TravelTo(PrototypeContent.LocationToronto), "travel toronto");
+            Assert(eraFromEvent == "02_young_adult_90s", "LocationChanged era toronto, got " + eraFromEvent);
+            Assert(idleFromEvent == "Characters/Elon/02_young_adult_90s/elon_young_adult_idle",
+                "LocationChanged idle toronto");
+            Assert(portraitFromEvent == "Characters/Elon/02_young_adult_90s/elon_young_adult_portrait",
+                "LocationChanged portrait toronto");
+            Assert(ElonEraResolver.EraFolderForLocation(travel.CurrentLocationId) == "02_young_adult_90s",
+                "current after toronto");
+
+            Assert(travel.TravelTo(PrototypeContent.LocationPaloAlto), "travel palo alto");
+            Assert(eraFromEvent == "03_early_2000s", "LocationChanged era palo, got " + eraFromEvent);
+            Assert(idleFromEvent == "Characters/Elon/03_early_2000s/elon_early2000s_idle",
+                "LocationChanged idle palo");
+            Assert(portraitFromEvent == "Characters/Elon/03_early_2000s/elon_early2000s_portrait",
+                "LocationChanged portrait palo");
+            Assert(ElonEraResolver.EraFolderForLocation(travel.CurrentLocationId) == "03_early_2000s",
+                "current after palo");
+        }
+
+        private static void TestSaveLoadRoundTrip()
+        {
+            var session = new GameSession();
+            session.StartNewGame();
+            Assert(session.AdvanceAct1Beat(), "advance once");
+            var captured = session.CaptureSave();
+            string text = captured.Serialize();
+            Assert(SessionSave.TryParse(text, out var parsed), "parse");
+
+            var loaded = new GameSession();
+            Assert(loaded.ApplySave(parsed), "apply");
+            Assert(loaded.HasStarted, "started");
+            Assert(loaded.Act1.CurrentBeat == session.Act1.CurrentBeat, "beat restored");
+            Assert(loaded.Travel.CurrentLocationId == PrototypeContent.LocationPretoria, "location");
+            Assert(loaded.Inbox.Count == session.Inbox.Count, "inbox count");
+        }
+
+        private static void TestHudPanelExclusivity()
+        {
+            var open = HudLargePanel.None;
+
+            open = HudPanelExclusivity.Toggle(open, HudLargePanel.Inbox);
+            Assert(HudPanelExclusivity.IsOpen(open, HudLargePanel.Inbox), "open Inbox");
+            Assert(!HudPanelExclusivity.IsMap(open), "map closed when inbox open");
+            Assert(!HudPanelExclusivity.IsCompanies(open), "companies closed");
+            Assert(!HudPanelExclusivity.IsResolve(open), "resolve closed");
+
+            open = HudPanelExclusivity.Toggle(open, HudLargePanel.Map);
+            Assert(HudPanelExclusivity.IsMap(open), "open Map closes Inbox");
+            Assert(!HudPanelExclusivity.IsInbox(open), "inbox closed after map");
+            Assert(!HudPanelExclusivity.IsCompanies(open), "companies still closed");
+
+            open = HudPanelExclusivity.Toggle(open, HudLargePanel.Inbox);
+            Assert(HudPanelExclusivity.IsInbox(open), "inbox from map");
+
+            open = HudPanelExclusivity.Toggle(open, HudLargePanel.Inbox);
+            Assert(open == HudLargePanel.None, "toggle Inbox again closes");
+            Assert(!HudPanelExclusivity.IsInbox(open), "inbox closed");
+
+            open = HudPanelExclusivity.Toggle(open, HudLargePanel.Companies);
+            Assert(HudPanelExclusivity.IsCompanies(open), "companies open");
+            open = HudPanelExclusivity.Close();
+            Assert(open == HudLargePanel.None, "Close → none");
+
+            open = HudPanelExclusivity.Open(open, HudLargePanel.Companies);
+            Assert(HudPanelExclusivity.IsCompanies(open), "open Companies");
+            open = HudPanelExclusivity.Open(open, HudLargePanel.Resolve);
+            Assert(HudPanelExclusivity.IsResolve(open), "open Resolve replaces Companies");
+            Assert(!HudPanelExclusivity.IsCompanies(open), "companies closed by resolve");
+
+            open = HudPanelExclusivity.Open(HudLargePanel.None, HudLargePanel.Inbox);
+            open = HudPanelExclusivity.OnDialogueOrStory(open);
+            Assert(open == HudLargePanel.None, "dialogue closes Inbox");
+
+            open = HudPanelExclusivity.Open(HudLargePanel.None, HudLargePanel.Map);
+            open = HudPanelExclusivity.OnDialogueOrStory(open);
+            Assert(open == HudLargePanel.None, "story closes Map");
+
+            open = HudPanelExclusivity.Open(HudLargePanel.None, HudLargePanel.Companies);
+            open = HudPanelExclusivity.OnDialogueOrStory(open);
+            Assert(open == HudLargePanel.None, "dialogue closes Companies");
+        }
+
+        private static void TestHudPanelMenuAndStory()
+        {
+            var open = HudLargePanel.None;
+
+            open = HudPanelExclusivity.Open(open, HudLargePanel.Menu);
+            Assert(HudPanelExclusivity.IsMenu(open), "menu open");
+            Assert(!HudPanelExclusivity.IsInbox(open), "inbox closed while menu open");
+            Assert(!HudPanelExclusivity.IsStory(open), "story closed while menu open");
+
+            open = HudPanelExclusivity.Open(open, HudLargePanel.Inbox);
+            Assert(HudPanelExclusivity.IsInbox(open), "opening Inbox from Menu replaces Menu");
+            Assert(!HudPanelExclusivity.IsMenu(open), "menu replaced by inbox");
+
+            open = HudPanelExclusivity.Open(open, HudLargePanel.Menu);
+            open = HudPanelExclusivity.Open(open, HudLargePanel.Story);
+            Assert(HudPanelExclusivity.IsStory(open), "opening Story from Menu replaces Menu");
+            Assert(!HudPanelExclusivity.IsMenu(open), "menu replaced by story");
+
+            open = HudPanelExclusivity.Toggle(HudLargePanel.None, HudLargePanel.Menu);
+            Assert(HudPanelExclusivity.IsMenu(open), "toggle opens Menu");
+            open = HudPanelExclusivity.Toggle(open, HudLargePanel.Menu);
+            Assert(open == HudLargePanel.None, "toggle Menu closes");
+
+            open = HudPanelExclusivity.Open(HudLargePanel.None, HudLargePanel.Menu);
+            open = HudPanelExclusivity.OnDialogueOrStory(open);
+            Assert(open == HudLargePanel.None, "dialogue clears Menu");
+
+            open = HudPanelExclusivity.Open(HudLargePanel.None, HudLargePanel.Story);
+            open = HudPanelExclusivity.OnDialogueOrStory(open);
+            Assert(open == HudLargePanel.None, "dialogue clears Story");
+
+            open = HudPanelExclusivity.Open(HudLargePanel.Inbox, HudLargePanel.Story);
+            Assert(HudPanelExclusivity.IsStory(open), "story replaces inbox");
+            Assert(!HudPanelExclusivity.IsInbox(open), "inbox closed by story");
+        }
+
+        private static void TestUiStyleTokens()
+        {
+            Assert(UiStyleTokens.TitleFontSize > UiStyleTokens.PrimaryButtonFontSize,
+                "title larger than primary button");
+            Assert(UiStyleTokens.PrimaryButtonFontSize > UiStyleTokens.CaptionFontSize,
+                "primary larger than caption");
+            Assert(UiStyleTokens.PrimaryButtonHeight > UiStyleTokens.SecondaryButtonHeight,
+                "primary button taller than secondary");
+            Assert(UiStyleTokens.PrimaryButtonHeight > UiStyleTokens.TopBarButtonHeight,
+                "primary taller than top-bar");
+            Assert(UiStyleTokens.PrimaryR != UiStyleTokens.SecondaryR ||
+                   UiStyleTokens.PrimaryG != UiStyleTokens.SecondaryG,
+                "primary color distinct from secondary");
+            Assert(UiStyleTokens.GameTitle.IndexOf("Elon", StringComparison.Ordinal) >= 0, "title names the game");
+            Assert(UiStyleTokens.GameSubtitle.IndexOf("Pretoria", StringComparison.Ordinal) >= 0, "subtitle pret");
+            Assert(UiStyleTokens.GameSubtitle.IndexOf("Mars", StringComparison.Ordinal) >= 0, "subtitle mars");
+            Assert(UiStyleTokens.TopBarHeight > UiStyleTokens.TopBarButtonHeight, "top bar fits buttons");
+            Assert(UiStyleTokens.ReferenceWidth == 1280 && UiStyleTokens.ReferenceHeight == 720,
+                "reference resolution");
+            Assert(UiStyleTokens.DisclaimerLabel.IndexOf("Not affiliated", StringComparison.Ordinal) >= 0,
+                "disclaimer present");
+            Assert(UiStyleTokens.TopBarScreenPadding >= 12, "screen padding");
+            Assert(UiStyleTokens.TopBarHeight <= 52, "top bar not thick");
+            Assert(UiStyleTokens.ActiveNavG != UiStyleTokens.SecondaryG, "active nav color distinct");
+            Assert(UiStyleTokens.HasTypeScale(), "type scale 12/14/16/22/36");
+            Assert(UiStyleTokens.PaddingInRange(), "padding 16-24");
+            Assert(UiStyleTokens.PanelMotionInRange(), "motion 120-180ms");
+            Assert(UiStyleTokens.OverlayDimInRange(), "resolve dim 70-80%");
+            Assert(UiStyleTokens.PanelIsNearBlack(), "panel near-black");
+            Assert(UiStyleTokens.PrimaryIsNotUnityBlue(), "not Unity default blue");
+            Assert(UiStyleTokens.UsesPointFilter(), "point filter documented");
+        }
+
+        private static void TestAaaThemeTokens()
+        {
+            Assert(UiStyleTokens.CaptionFontSize == 12, "12");
+            Assert(UiStyleTokens.BodyFontSize == 14, "14");
+            Assert(UiStyleTokens.UiFontSize == 16, "16");
+            Assert(UiStyleTokens.PanelTitleFontSize == 22, "22");
+            Assert(UiStyleTokens.TitleFontSize == 36, "36");
+            Assert(UiStyleTokens.DangerR > UiStyleTokens.DangerG, "danger reads red");
+            Assert(UiStyleTokens.DisabledA < 1f, "disabled is faded");
+            Assert(UiStyleTokens.PanelBorderR > 0.3f, "highlight edge exists");
+            Assert(UiStyleTokens.AccentR > UiStyleTokens.AccentB, "accent is warm brass, not blue");
+            Assert(UiStyleTokens.PanelMotionSeconds >= 0.12f && UiStyleTokens.PanelMotionSeconds <= 0.18f,
+                "fade " + UiStyleTokens.PanelMotionSeconds);
+            Assert(UiStyleTokens.OverlayA >= 0.70f && UiStyleTokens.OverlayA <= 0.80f,
+                "overlay " + UiStyleTokens.OverlayA);
+            Assert(UiStyleTokens.HoverScale > 1f, "hover scale");
+            Assert(UiStyleTokens.RestoresRestOutlineAfterHover(), "primary rest stays accent after hover");
+            Assert(UiStyleTokens.SpriteFilterModePoint == 0, "Point = 0");
+            Assert(UiStyleTokens.SpriteFilterModeBilinear == 1, "Bilinear = 1");
+            Assert(!UiStyleTokens.IsUnityDefaultButtonBlue(UiStyleTokens.PrimaryR, UiStyleTokens.PrimaryG, UiStyleTokens.PrimaryB),
+                "primary fill is not (0.26,0.52,0.96)");
+        }
+
+        private static void TestTitleScreenCopy()
+        {
+            Assert(TitleScreenCopy.Tagline == "From Pretoria to Mars", "tagline");
+            Assert(TitleScreenCopy.PrimaryCta == "New Game", "primary CTA");
+            Assert(TitleScreenCopy.SecondaryCta == "Quit", "secondary CTA");
+            Assert(TitleScreenCopy.IsValidTitleScreen(), "valid title screen");
+            Assert(!TitleScreenCopy.IsPlaceholder(TitleScreenCopy.Title), "title not placeholder");
+            Assert(!TitleScreenCopy.IsPlaceholder(TitleScreenCopy.Tagline), "tagline not placeholder");
+        }
+
+        private static void TestWorldHorizonLine()
+        {
+            Assert(WorldBackdropTokens.HasHorizonLine(), "horizon line token");
+            Assert(WorldBackdropTokens.HorizonLineName == "HorizonLine", "line name");
+            Assert(WorldBackdropTokens.VignetteName == "Vignette", "vignette name");
+            var p = WorldBackdropTokens.Pretoria();
+            Assert(WorldBackdropTokens.IsDesignedBackdrop(p), "composed pretora");
+            Assert(WorldBackdropTokens.VignetteIsTranslucent(), "vignette alpha is not 1");
+            Assert(WorldBackdropTokens.SideVignetteLeavesWorldVisible(), "side vignette is a thin edge");
+        }
+
+        private static void TestSideVignetteLeavesWorld()
+        {
+            Assert(WorldBackdropTokens.VignetteAlpha < 1f, "vignette not opaque");
+            Assert(WorldBackdropTokens.VignetteIsTranslucent(), "vignette 0.15-0.55");
+            Assert(WorldBackdropTokens.VignetteSideWidth <= 2.0f, "side width much narrower than 6wu");
+            Assert(WorldBackdropTokens.VignetteSideWidth > 0.4f, "side width is a real edge band");
+            Assert(WorldBackdropTokens.SideVignetteInnerAbsX >= 6.5f,
+                "inner edge stays at frame sides, not over the actor: " + WorldBackdropTokens.SideVignetteInnerAbsX);
+            Assert(WorldBackdropTokens.SideVignetteLeavesWorldVisible(), "world stays visible");
+        }
+
+        private static void TestHoverOutlineRestoresRest()
+        {
+            var primary = UiStyleTokens.PrimaryOutlineRest();
+            var secondary = UiStyleTokens.SecondaryOutlineRest();
+            var primaryHot = UiStyleTokens.HoverOutline(true, primary);
+            var primaryCold = UiStyleTokens.HoverOutline(false, primary);
+            Assert(primaryHot.R == UiStyleTokens.AccentR, "hot uses accent");
+            Assert(primaryCold.SameAs(primary), "primary rest is accent, not border");
+            Assert(!primaryCold.SameAs(secondary), "must not snap back to border");
+            Assert(UiStyleTokens.HoverOutline(false, secondary).SameAs(secondary), "secondary rest is border");
+            Assert(UiStyleTokens.RestoresRestOutlineAfterHover(), "hover round-trip restores cached rest");
+        }
+
+        private static void TestTopBarLayoutNoClip()
+        {
+            Assert(TopBarLayout.NavCount == 4, "four nav buttons");
+            Assert(TopBarLayout.NavLabels[0] == "Inbox", "full Inbox label, not ibox");
+            Assert(TopBarLayout.NavLabels[1] == "Map", "Map");
+            Assert(TopBarLayout.NavLabels[2] == "Companies", "Companies");
+            Assert(TopBarLayout.NavLabels[3] == "Story", "Story");
+            Assert(TopBarLayout.NavLabels[0].IndexOf("ibox", StringComparison.Ordinal) < 0, "label is Inbox");
+
+            var inbox = TopBarLayout.NavButton(0);
+            Assert(TopBarLayout.ScreenPad >= 16, "left screen padding >= 16");
+            Assert(inbox.X >= 16f, "Inbox 16px from left: x=" + inbox.X);
+            Assert(inbox.X >= TopBarLayout.ScreenPad, "Inbox not flush with screen edge: x=" + inbox.X);
+            Assert(inbox.W == TopBarLayout.ButtonWidth, "Inbox width");
+            Assert(inbox.H == TopBarLayout.ButtonHeight, "Inbox height");
+            Assert(inbox.FullyInside(TopBarLayout.CanvasWidth, TopBarLayout.BarHeight, TopBarLayout.ScreenPad),
+                "Inbox fully inside canvas");
+
+            for (int i = 1; i < TopBarLayout.NavCount; i++)
+            {
+                var a = TopBarLayout.NavButton(i - 1);
+                var b = TopBarLayout.NavButton(i);
+                Assert(b.H == a.H && b.W == a.W, "same button size " + i);
+                Assert(Math.Abs((b.X - a.Right) - TopBarLayout.Gap) < 0.01f, "gap between " + (i - 1) + " and " + i);
+                Assert(!a.Overlaps(b), "buttons do not overlap");
+                Assert(b.FullyInside(TopBarLayout.CanvasWidth, TopBarLayout.BarHeight, TopBarLayout.ScreenPad),
+                    "button " + TopBarLayout.NavLabels[i] + " fully visible");
+            }
+
+            Assert(TopBarLayout.AllNavButtonsFullyVisible(), "all nav + status visible");
+            Assert(TopBarLayout.StatusClearsNav(), "status does not cover Story");
+            var status = TopBarLayout.StatusCluster();
+            Assert(status.Right <= TopBarLayout.CanvasWidth - TopBarLayout.ScreenPad + 0.01f, "status padding");
+        }
+
+        private static void TestHudStatusCopy()
+        {
+            Assert(HudStatusCopy.ActLine(1, "Home") == "Act 1 · Home", "act line");
+            Assert(HudStatusCopy.ActLineForLocation(PrototypeContent.LocationPretoria) == "Act 1 · Home",
+                "pretoria act is Act 1 · Home");
+            Assert(HudStatusCopy.LocationLine("Pretoria, South Africa") == "Pretoria", "location short");
+            Assert(!HudStatusCopy.LooksLikeDebugStatus(HudStatusCopy.ActLineForLocation(PrototypeContent.LocationPretoria)),
+                "no (Story) debug suffix");
+            Assert(HudStatusCopy.ActLineForLocation(PrototypeContent.LocationPretoria)
+                    .IndexOf("(Story)", StringComparison.Ordinal) < 0,
+                "top-bar act is HUD, not a log");
+        }
+
+        private static void TestHudStatusCopyAct1Home()
+        {
+            string act = HudStatusCopy.ActLineForLocation(PrototypeContent.LocationPretoria);
+            string loc = HudStatusCopy.LocationLine("Pretoria, South Africa");
+            Assert(act == "Act 1 · Home", "exact act copy");
+            Assert(loc == "Pretoria", "exact location copy");
+            Assert(!HudStatusCopy.LooksLikeDebugStatus(act), "act not debug");
+            Assert(!HudStatusCopy.LooksLikeDebugStatus(loc), "loc not debug");
+            var locRect = TopBarLayout.LocationStatus();
+            var actRect = TopBarLayout.ActStatus();
+            Assert(Math.Abs(locRect.Y - actRect.Y) < 0.01f, "status is one row");
+            Assert(Math.Abs(locRect.H - TopBarLayout.NavButton(0).H) < 0.01f, "status same height as nav");
+            Assert(locRect.Right <= actRect.X + 0.01f, "Pretoria sits left of act copy");
+        }
+
+        private static void TestWorldBackdropPretoria()
+        {
+            var p = WorldBackdropTokens.ForLocation(PrototypeContent.LocationPretoria);
+            Assert(WorldBackdropTokens.IsDesignedBackdrop(p), "pretoria backdrop designed");
+            Assert(!WorldBackdropTokens.LooksLikeEditorGray(p.SkyR, p.SkyG, p.SkyB), "sky not editor gray");
+            Assert(!WorldBackdropTokens.LooksLikeEditorGray(p.GroundR, p.GroundG, p.GroundB), "ground not editor gray");
+            Assert(p.SkyB > p.SkyR, "sky is blue-ish dusk");
+            Assert(p.GroundR > p.GroundB, "ground is warm earth");
+            Assert(p.SkyLuma < p.GroundLuma || p.SkyLuma < 0.18f, "sky stays dark");
+            Assert(p.GroundTop <= 0.01f, "floor at the actor's feet");
+            Assert(WorldBackdropTokens.BackdropRootName == "WorldBackdrop", "root name");
+
+            var toronto = WorldBackdropTokens.ForLocation(PrototypeContent.LocationToronto);
+            Assert(WorldBackdropTokens.IsDesignedBackdrop(toronto), "toronto designed");
+        }
+
+        private static void TestHudNavHighlightAndSheetClose()
+        {
+            Assert(HudNavHighlight.ActiveIndex(HudLargePanel.Inbox) == 0, "inbox index");
+            Assert(HudNavHighlight.ActiveIndex(HudLargePanel.Map) == 1, "map index");
+            Assert(HudNavHighlight.ActiveIndex(HudLargePanel.None) == -1, "none unlit");
+            Assert(HudNavHighlight.ActiveIndex(HudLargePanel.Menu) == -1, "menu is not a nav");
+            Assert(HudNavHighlight.IsActive(HudLargePanel.Inbox, HudLargePanel.Inbox), "inbox lit");
+            Assert(!HudNavHighlight.IsActive(HudLargePanel.Inbox, HudLargePanel.Map), "map unlit when inbox");
+            Assert(HudPanelExclusivity.OnSheetClose(HudLargePanel.Inbox) == HudLargePanel.None,
+                "Close returns to world");
+            Assert(HudPanelExclusivity.OnSheetClose(HudLargePanel.Story) == HudLargePanel.None,
+                "Story Close returns to world");
+        }
+
+        private static void TestDialogueStripBelowTopBar()
+        {
+            Assert(!DialogueStripLayout.OverlapsTopBar(), "dialogue below top bar");
+            Assert(DialogueStripLayout.AnchorMaxY < DialogueStripLayout.TopBarBottomNormalized(),
+                "strip max y under bar");
+            Assert(DialogueStripLayout.AnchorMinY == 0f, "strip sits on the bottom");
+        }
+
+        private static void TestDialogueStripIsBottomBand()
+        {
+            Assert(DialogueStripLayout.IsBottomBand(), "strip is a bottom band");
+            Assert(DialogueStripLayout.AnchorMaxY <= 0.28f, "does not occupy half the 720px frame");
+            Assert(DialogueStripLayout.AnchorMaxY < 0.5f, "not a half-frame box");
+            Assert(UiStyleTokens.DialogueFillA < 0.92f, "strip is not a solid black slab");
+            Assert(UiStyleTokens.GhostFillA < 0.15f, "Continue is a ghost fill");
+            Assert(!UiStyleTokens.IsUnityDefaultButtonBlue(UiStyleTokens.GhostFillA, UiStyleTokens.GhostFillA, UiStyleTokens.GhostFillA),
+                "ghost is not Unity blue");
+            Assert(DialogueStripLayout.ChoiceRowsFitInsideStrip(2), "two HomeIntro-style choice rows fit");
+            Assert(DialogueStripLayout.ChoiceRowsFitInsideStrip(3), "three choice rows fit inside the strip");
+            var cont = DialogueStripLayout.ContinueBand();
+            Assert(cont.FullyInside(UiStyleTokens.ReferenceWidth, DialogueStripLayout.StripInnerHeight(), 0f),
+                "Continue band is inside the strip");
+            for (int n = 2; n <= 3; n++)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    var row = DialogueStripLayout.ChoiceRow(i, n);
+                    Assert(row.H == DialogueStripLayout.ChoiceRowHeight, "row height " + n + ":" + i);
+                    Assert(row.FullyInside(UiStyleTokens.ReferenceWidth, DialogueStripLayout.StripInnerHeight(), 0f),
+                        "choice " + i + " of " + n + " inside strip");
+                    Assert(row.Bottom <= UiStyleTokens.ReferenceHeight + 0.01f, "choice does not clip the 720 canvas");
+                }
+
+                var last = DialogueStripLayout.ChoiceRow(n - 1, n);
+                Assert(last.Y < cont.Bottom && last.Bottom > cont.Y,
+                    "last choice reuses the Continue band when Continue is hidden");
+            }
+        }
+
+        private static void TestDialoguePortraitKey()
+        {
+            string maye = DialoguePortrait.ResourceKey("Maye", PrototypeContent.LocationPretoria);
+            string elon = DialoguePortrait.ResourceKey("Young Elon", PrototypeContent.LocationPretoria);
+            string shipped = ElonEraResolver.PortraitResourceKey(PrototypeContent.LocationPretoria);
+            Assert(maye == shipped, "Maye line uses shipped era portrait key");
+            Assert(elon == shipped, "Elon line uses shipped era portrait key");
+            Assert(DialoguePortrait.UsesShippedEraPortrait("Maye", PrototypeContent.LocationPretoria),
+                "portrait helper is not a parallel table");
+            Assert(shipped.IndexOf("elon_young_sa_portrait", StringComparison.Ordinal) >= 0, "Pretoria portrait file");
+        }
+
+        private static void TestWorldWallAndFeet()
+        {
+            Assert(WorldBackdropTokens.HasWall(), "wall band exists");
+            var p = WorldBackdropTokens.Pretoria();
+            Assert(WorldBackdropTokens.ActorFeetY(p) == p.GroundTop, "feet sit on ground top");
+            Assert(p.GroundTop <= 0.01f, "floor is at the actor's feet, not a hovering mid-air origin");
+            Assert(WorldBackdropTokens.WallY(p) > p.GroundTop, "wall stands on the floor");
+            Assert(!WorldBackdropTokens.LooksLikeEditorGray(WorldBackdropTokens.WallR, WorldBackdropTokens.WallG, WorldBackdropTokens.WallB),
+                "wall is not editor gray");
+        }
+
+        private static void TestHudSourceWiresLayout()
+        {
+            string root = FindRepoRoot();
+            string hud = File.ReadAllText(Path.Combine(root, "Assets", "Scripts", "Unity", "UI", "GameplayHudBuilder.cs"));
+            Assert(hud.IndexOf("CreateTopBarNav", StringComparison.Ordinal) < 0, "no top-bar nav buttons");
+            Assert(hud.IndexOf("NavInbox", StringComparison.Ordinal) < 0, "Inbox is not a HUD button");
+            Assert(hud.IndexOf("MenuInbox", StringComparison.Ordinal) >= 0, "Inbox opens from Esc menu");
+            Assert(hud.IndexOf("MenuMap", StringComparison.Ordinal) >= 0, "Map opens from Esc menu");
+            Assert(hud.IndexOf("MenuCompanies", StringComparison.Ordinal) >= 0, "Companies opens from Esc menu");
+            Assert(hud.IndexOf("MenuStory", StringComparison.Ordinal) >= 0, "Story opens from Esc menu");
+            Assert(hud.IndexOf("CreateCenteredSheet", StringComparison.Ordinal) >= 0, "centered 720x480 sheets");
+            Assert(hud.IndexOf("HudStatusCopy.ActLineForLocation", StringComparison.Ordinal) >= 0, "act copy wired");
+            Assert(hud.IndexOf("DialogueStripLayout", StringComparison.Ordinal) >= 0, "dialogue strip tokens");
+            Assert(hud.IndexOf("HUD_Canvas", StringComparison.Ordinal) >= 0, "single HUD canvas name");
+            Assert(hud.IndexOf("CreateGhostButton", StringComparison.Ordinal) >= 0, "Continue is a ghost control");
+            Assert(hud.IndexOf("DialogueStripLayout.ChoiceStackHeight", StringComparison.Ordinal) >= 0,
+                "ChoicesRoot uses shipped choice-stack height");
+            Assert(hud.IndexOf("DialogueStripLayout.ChoiceLeft", StringComparison.Ordinal) >= 0,
+                "ChoicesRoot uses shipped choice left inset");
+            Assert(hud.IndexOf("TopBarEdge", StringComparison.Ordinal) < 0, "no gold top-bar debug strip");
+            Assert(hud.IndexOf("(Story)", StringComparison.Ordinal) < 0, "HUD builder has no (Story) suffix");
+
+            string setup = File.ReadAllText(Path.Combine(root, "Assets", "Scripts", "Unity", "Bootstrap", "GameplaySceneSetup.cs"));
+            Assert(setup.IndexOf("WorldBackdropTokens.ForLocation", StringComparison.Ordinal) >= 0,
+                "scene setup uses backdrop tokens");
+            Assert(setup.IndexOf("WorldBackdropTokens.BackdropRootName", StringComparison.Ordinal) >= 0,
+                "named WorldBackdrop root");
+            Assert(setup.IndexOf("WallName", StringComparison.Ordinal) >= 0, "wall band in world setup");
+            Assert(setup.IndexOf("DebugLocationJump.Ensure", StringComparison.Ordinal) < 0, "no shipping era-jump");
+
+            string inbox = File.ReadAllText(Path.Combine(root, "Assets", "Scripts", "Unity", "UI", "InboxUI.cs"));
+            Assert(inbox.IndexOf("hud.Close()", StringComparison.Ordinal) >= 0, "Inbox Close dismisses");
+            Assert(inbox.IndexOf("hud.Open(HudLargePanel.Menu)", StringComparison.Ordinal) < 0,
+                "Inbox Close does not dump into Esc menu");
+
+            string menu = File.ReadAllText(Path.Combine(root, "Assets", "Scripts", "Unity", "Bootstrap", "MainMenuSceneSetup.cs"));
+            Assert(menu.IndexOf("TitleScreenCopy.Title", StringComparison.Ordinal) >= 0, "title wired");
+            Assert(menu.IndexOf("TitleScreenCopy.Tagline", StringComparison.Ordinal) >= 0, "tagline wired");
+            Assert(menu.IndexOf("NewGameButton", StringComparison.Ordinal) >= 0, "New Game button");
+            Assert(menu.IndexOf("QuitButton", StringComparison.Ordinal) >= 0, "Quit button");
+            Assert(menu.IndexOf("MenuSky", StringComparison.Ordinal) >= 0, "composed sky");
+            Assert(menu.IndexOf("MenuGround", StringComparison.Ordinal) >= 0, "composed ground");
+            Assert(menu.IndexOf("\"PLACEHOLDER\"", StringComparison.Ordinal) < 0, "no PLACEHOLDER copy");
+
+            string hudCtrl = File.ReadAllText(Path.Combine(root, "Assets", "Scripts", "Unity", "UI", "HudPanelController.cs"));
+            Assert(hudCtrl.IndexOf("PanelMotionSeconds", StringComparison.Ordinal) >= 0, "sheets fade with token duration");
+            Assert(hudCtrl.IndexOf("IEnumerator Transition", StringComparison.Ordinal) >= 0, "no pop-in");
+
+            string hover = File.ReadAllText(Path.Combine(root, "Assets", "Scripts", "Unity", "UI", "UiHoverAffordance.cs"));
+            Assert(hover.IndexOf("HoverScale", StringComparison.Ordinal) >= 0, "hover scale");
+
+            string dialogue = File.ReadAllText(Path.Combine(root, "Assets", "Scripts", "Unity", "UI", "DialogueUI.cs"));
+            Assert(dialogue.IndexOf("LoadPortrait", StringComparison.Ordinal) >= 0, "era portrait loader wired");
+            Assert(dialogue.IndexOf("DialogueStripLayout.ChoiceRowHeight", StringComparison.Ordinal) >= 0,
+                "choice rows use shipped row height");
+            Assert(dialogue.IndexOf("DialoguePortrait.ResourceKey", StringComparison.Ordinal) >= 0,
+                "speaker portrait uses shipped key");
+
+            string applier = File.ReadAllText(Path.Combine(root, "Assets", "Scripts", "Unity", "Characters", "ElonAppearanceApplier.cs"));
+            Assert(applier.IndexOf("ActorFeetY", StringComparison.Ordinal) >= 0
+                   || applier.IndexOf("PlantFeet", StringComparison.Ordinal) >= 0,
+                "player feet planted on ground");
+
+            string theme = File.ReadAllText(Path.Combine(root, "Assets", "Scripts", "Unity", "UI", "UiTheme.cs"));
+            Assert(theme.IndexOf("ColorBlockForGhost", StringComparison.Ordinal) >= 0, "ghost ColorBlock exists");
+            Assert(theme.IndexOf("0.26f", StringComparison.Ordinal) < 0, "theme does not hardcode Unity-blue");
+            Assert(hover.IndexOf("_restOutline", StringComparison.Ordinal) >= 0, "caches rest outline in Awake");
+            Assert(hover.IndexOf("UiStyleTokens.HoverOutline", StringComparison.Ordinal) >= 0,
+                "hover restore uses shipped HoverOutline");
+            Assert(hover.IndexOf("UiTheme.Border", StringComparison.Ordinal) < 0,
+                "SetHot(false) must not force Border");
+
+            Assert(setup.IndexOf("HorizonLineName", StringComparison.Ordinal) >= 0, "horizon line in world");
+            Assert(setup.IndexOf("VignetteName", StringComparison.Ordinal) >= 0, "vignette in world");
+            Assert(setup.IndexOf("VignetteSideWidth", StringComparison.Ordinal) >= 0, "side width from tokens");
+            Assert(setup.IndexOf("VignetteAlpha", StringComparison.Ordinal) >= 0, "shared vignette alpha");
+            Assert(setup.IndexOf("ApplyVignetteTint", StringComparison.Ordinal) >= 0, "Left/Right/Top get VignetteAlpha");
+            Assert(setup.IndexOf("7.4f", StringComparison.Ordinal) < 0, "no 6wu slabs at ±7.4");
+            Assert(setup.IndexOf(", 6f, 10f", StringComparison.Ordinal) < 0, "no 6wu side scale");
+            Assert(setup.IndexOf("DebugLocationJump.Ensure", StringComparison.Ordinal) < 0, "no shipping era-jump");
+            Assert(setup.IndexOf("FilterMode.Point", StringComparison.Ordinal) >= 0
+                   || File.ReadAllText(Path.Combine(root, "Assets", "Scripts", "Unity", "Characters", "ElonSpriteCatalog.cs"))
+                       .IndexOf("FilterMode.Point", StringComparison.Ordinal) >= 0,
+                "point filter on sprites");
+        }
+
+        private static string FindRepoRoot()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null)
+            {
+                var hud = Path.Combine(dir.FullName, "Assets", "Scripts", "Unity", "UI", "GameplayHudBuilder.cs");
+                if (File.Exists(hud))
+                    return dir.FullName;
+                dir = dir.Parent;
+            }
+
+            throw new InvalidOperationException("repo root with GameplayHudBuilder.cs not found from " + AppContext.BaseDirectory);
         }
     }
 }

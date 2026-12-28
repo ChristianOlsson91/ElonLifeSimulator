@@ -6,19 +6,21 @@ Unity 6 (6000.1.x) project with modular **Act 1 (South Africa)**, **company stat
 
 ## Git act branches
 
-One branch per life chapter:
+Stacked playable chapters (each builds on the previous). Older remote branches (`act1-foundation`, `act2-canada`, …) are kept and were not deleted.
 
-- `act1-foundation` — Pretoria / childhood
-- `act2-canada` — Canada (UPenn at the end of this act)
-- `act3-zip2` — Zip2
-- `act4-xcom-paypal` — X.com / PayPal
-- `act5-spacex` — SpaceX (Starlink is in this act)
-- `act6-tesla` — Tesla (SolarCity is in this act)
-- `act7-neuralink` — Neuralink
-- `act8-boring` — The Boring Company
-- `act9-x-platform` — X / the platform
-- `act10-xai` — xAI
-- `act11-mars` — Starship / multiplanetary
+- Act 1 Pretoria / childhood
+- Act 2 Canada (Queen’s, then Penn)
+- Act 3 Zip2
+- Act 4 X.com / PayPal
+- Act 5 SpaceX (Starlink lives here)
+- Act 6 Tesla (SolarCity lives here)
+- Act 7 Neuralink
+- Act 8 The Boring Company
+- Act 9 X / the platform
+- Act 10 xAI
+- Act 11 Starship / multiplanetary
+
+See `docs/STATUS.md` for the branch audit.
 
 Neuralink launched July 2016, The Boring Company December 2016, X in 2022, and xAI in 2023.
 
@@ -35,16 +37,16 @@ Neuralink launched July 2016, The Boring Company December 2016, X in 2022, and x
    - `SiliconValley_PaloAlto`
 4. Press **Play** on **MainMenu**.
 
-### Play path (current)
+### Play path (Act 1)
 
-1. **New Game** → Pretoria. **Story** auto-starts Act 1 (or click **Story**).
-2. Finish beats in order: **Home → School (staircase) → Library (encyclopedia) → Rockets/computers/physics → Leave for Canada**.
-3. Canada unlocks. **Inbox** gets *North to Canada* → accept → **Map** → **Travel** (ticket completes on arrival).
-4. **Companies** → **Found Zip2** → Zip2 tickets appear in the Inbox. Use **Prev/Next** if needed to select a Pending Zip2 ticket (completed guidance tickets no longer stick).
-5. Accept a Zip2 problem → **Map** (**Next Loc** cycles unlocked destinations) → **Travel** to Palo Alto → **Resolve** → pick a choice (stats change).
-6. Complete *The Acquisition Offer* with **Sell** → **Found X.com** → X.com problems arrive.
+1. Open **MainMenu** and press Play. **New Game**.
+2. Pretoria loads. Act 1 story starts. Walk with WASD / arrows.
+3. **Esc** opens the centered menu. From there: Inbox, Map, Companies, Story. Esc again closes the menu. Esc on a panel returns to the menu.
+4. Finish the nine Pretoria beats: home after the split, encyclopedia, VIC-20, Blastar, Bryanston stairs, Pretoria Boys High, garden rocket, 1988 press and call-up, 1989 exit.
+5. Canada unlocks. Inbox gets *North to Canada*. Travel from Map.
+6. After Act 1, Zip2 can still be founded from Companies (full Zip2 chapter is Act 3). Save / Load are on the Esc menu.
 
-Placeholder UI/sprites are labeled `PLACEHOLDER` in hierarchy and logs.
+Fan-made. Not affiliated with Elon Musk or his companies.
 
 ---
 
@@ -76,13 +78,17 @@ Unity UI only **displays and calls** session APIs — no parallel game rules.
 
 ## Act 1 flow (South Africa)
 
-Beats (dialogue; Home / School / Library labeled in text — not full multi-room tilemaps):
+Beats (dialogue; rooms labeled in text — not full multi-room tilemaps):
 
-1. `act1_home_intro` — Pretoria home  
-2. `act1_school_staircase` — bullying / staircase incident (respectful framing)  
-3. `act1_library_encyclopedia` — obsessive encyclopedia reading  
-4. `act1_rockets_computers_physics` — early interest in rockets, computers, physics  
-5. `act1_leave_for_canada` — decision to leave → **Complete**
+1. `act1_home_choice` — Pretoria after the 1979 split  
+2. `act1_encyclopedia` — Britannica reading  
+3. `act1_vic20_night` — VIC-20 and BASIC  
+4. `act1_blastar` — Blastar sold to a magazine  
+5. `act1_bryanston_stairs` — Bryanston High incident (respectful framing)  
+6. `act1_boys_high` — Pretoria Boys High  
+7. `act1_garden_rocket` — small garden rocket  
+8. `act1_world_outside` — censored press and call-up, 1988  
+9. `act1_exit_plan` — Canadian papers and the flight, 1989 → **Complete**
 
 On complete: `Travel.Unlock(toronto)`, guidance ticket `act1_travel_canada`, `Zip2FoundingUnlocked = true`.
 
@@ -175,8 +181,8 @@ Exercises **shipped** Core: Act1 unlock gate, company found/stats, distinct choi
 
 ## Placeholder art
 
-- `Assets/Art/Placeholders/` + runtime names like `Player_YoungElon_PLACEHOLDER`, `HUD_Canvas_PLACEHOLDER`.
-- Replace with 16-bit / SNES-style art; era palettes: muted early years → vibrant modern → Mars later.
+- World/HUD placeholders: `Assets/Art/Placeholders/`, runtime names like `HUD_Canvas_PLACEHOLDER`.
+- Playable Elon is `Player_Elon` from `Assets/Art/Characters/Elon/` (school look in Pretoria). See that folder's README.
 
 ---
 

@@ -45,6 +45,29 @@ namespace ElonLifeSim.Unity.Bootstrap
             Session.StartNewGame();
         }
 
+        public bool SaveGame()
+        {
+            if (Session == null || !Session.HasStarted)
+                return false;
+            return SaveStore.Write(Session.CaptureSave().Serialize());
+        }
+
+        public bool LoadGame()
+        {
+            if (!SaveStore.TryRead(out var text))
+                return false;
+            if (!SessionSave.TryParse(text, out var save))
+                return false;
+            if (Session == null)
+                Session = new GameSession();
+            return Session.ApplySave(save);
+        }
+
+        public static bool HasSave()
+        {
+            return SaveStore.Exists();
+        }
+
         public static GameSession RequireSession()
         {
             if (Instance == null || Instance.Session == null)

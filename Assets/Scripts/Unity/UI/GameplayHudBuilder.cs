@@ -1,3 +1,5 @@
+using ElonLifeSim.Core.Content;
+using ElonLifeSim.Core.Services;
 using ElonLifeSim.Unity.Bootstrap;
 using UnityEngine;
 using UnityEngine.UI;
@@ -5,14 +7,17 @@ using UnityEngine.UI;
 namespace ElonLifeSim.Unity.UI
 {
     /// <summary>
-    /// Builds a functional runtime HUD (Inbox, Travel, Dialogue, Companies, Story, Problem resolve).
-    /// PLACEHOLDER UI — replace with designed pixel panels later.
+    /// Builds the in-game HUD using <see cref="UiTheme"/> so it matches the main menu.
+    /// Esc opens a centered menu. Inbox, Map, Companies, and Story are 720x480 sheets.
+    /// The top bar shows location and act only — no HUD nav buttons.
     /// </summary>
     public sealed class GameplayHudBuilder : MonoBehaviour
     {
+        public const string CanvasName = "HUD_Canvas";
+
         private void Awake()
         {
-            if (FindFirstObjectByType<Canvas>() != null &&
+            if ((GameObject.Find(CanvasName) != null || GameObject.Find("HUD_Canvas_PLACEHOLDER") != null) &&
                 FindFirstObjectByType<InboxUI>() != null)
             {
                 return;
@@ -25,138 +30,278 @@ namespace ElonLifeSim.Unity.UI
         {
             var session = GameBootstrap.RequireSession();
 
-            var canvasGo = new GameObject("HUD_Canvas_PLACEHOLDER", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            var canvas = canvasGo.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            var scaler = canvasGo.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1280, 720);
-
+            var canvasGo = UiTheme.CreateCanvas(CanvasName, 50);
             EnsureEventSystem();
 
-            // Top bar
-            var topBar = CreatePanel(canvasGo.transform, "TopBar", new Vector2(0, 1), new Vector2(1, 1),
-                new Vector2(0, -52), new Vector2(0, 0), new Color(0.05f, 0.05f, 0.08f, 0.9f));
+            var overlay = UiTheme.CreateDimOverlay(canvasGo.transform, "DimOverlay");
+            overlay.SetActive(false);
 
-            var inboxToggle = CreateButton(topBar.transform, "InboxToggle", "Inbox", new Vector2(8, -10), new Vector2(90, 32));
-            var mapToggle = CreateButton(topBar.transform, "MapToggle", "Map", new Vector2(104, -10), new Vector2(80, 32));
-            var coToggle = CreateButton(topBar.transform, "CompaniesToggle", "Companies", new Vector2(190, -10), new Vector2(110, 32));
-            var storyBtn = CreateButton(topBar.transform, "StoryButton", "Story", new Vector2(308, -10), new Vector2(80, 32));
-            var locLabel = CreateText(topBar.transform, "LocationLabel", "Location", 14,
-                new Vector2(400, -8), new Vector2(360, 28), TextAnchor.MiddleLeft);
-            var storyStatus = CreateText(topBar.transform, "StoryStatus", "Act 1", 12,
-                new Vector2(400, -30), new Vector2(500, 20), TextAnchor.MiddleLeft);
-            storyStatus.color = new Color(1f, 0.9f, 0.5f, 1f);
+            float barH = TopBarLayout.BarHeight;
+            var topBar = UiTheme.CreatePanel(canvasGo.transform, "TopBar",
+                new Vector2(0, 1), new Vector2(1, 1),
+                new Vector2(0, -barH), new Vector2(0, 0), UiTheme.TopBarFill);
 
-            // Inbox panel
-            var inboxPanel = CreatePanel(canvasGo.transform, "InboxPanel", new Vector2(0, 0), new Vector2(0.42f, 0.82f),
-                new Vector2(12, 12), new Vector2(-6, -56), new Color(0.08f, 0.1f, 0.14f, 0.95f));
-            var inboxList = CreateText(inboxPanel.transform, "InboxList", "INBOX", 13,
-                new Vector2(8, -8), new Vector2(-16, 160), TextAnchor.UpperLeft);
-            Stretch(inboxList.rectTransform, new Vector2(0, 0.48f), new Vector2(1, 1), new Vector2(8, 8), new Vector2(-8, -8));
-            var inboxDetail = CreateText(inboxPanel.transform, "InboxDetail", "Detail", 12,
-                new Vector2(8, -8), new Vector2(-16, 120), TextAnchor.UpperLeft);
-            Stretch(inboxDetail.rectTransform, new Vector2(0, 0.18f), new Vector2(1, 0.48f), new Vector2(8, 8), new Vector2(-8, -8));
-            var acceptBtn = CreateButton(inboxPanel.transform, "AcceptButton", "Accept", new Vector2(10, 10), new Vector2(90, 34));
-            var resolveBtn = CreateButton(inboxPanel.transform, "ResolveButton", "Resolve", new Vector2(106, 10), new Vector2(90, 34));
-            var prevTicket = CreateButton(inboxPanel.transform, "PrevTicket", "Prev", new Vector2(202, 10), new Vector2(60, 34));
-            var nextTicket = CreateButton(inboxPanel.transform, "NextTicket", "Next", new Vector2(268, 10), new Vector2(60, 34));
-            var inboxClose = CreateButton(inboxPanel.transform, "InboxClose", "Close", new Vector2(334, 10), new Vector2(70, 34));
+            var locRect = TopBarLayout.LocationStatus();
+            var locLabel = UiTheme.CreateText(topBar.transform, "LocationLabel",
+                HudStatusCopy.LocationLine("Pretoria"),
+                UiStyleTokens.TopBarLabelFontSize, Vector2.zero, new Vector2(locRect.W, locRect.H), TextAnchor.MiddleRight);
+            locLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+            PlaceStatusRect(locLabel.rectTransform, locRect);
 
-            // Travel panel
-            var travelPanel = CreatePanel(canvasGo.transform, "TravelPanel", new Vector2(0.45f, 0), new Vector2(1, 0.82f),
-                new Vector2(6, 12), new Vector2(-12, -56), new Color(0.08f, 0.12f, 0.1f, 0.95f));
-            var travelList = CreateText(travelPanel.transform, "TravelList", "MAP", 13,
-                new Vector2(8, -8), new Vector2(-16, 200), TextAnchor.UpperLeft);
-            Stretch(travelList.rectTransform, new Vector2(0, 0.2f), new Vector2(1, 1), new Vector2(8, 8), new Vector2(-8, -8));
-            var travelBtn = CreateButton(travelPanel.transform, "TravelButton", "Travel", new Vector2(12, 12), new Vector2(120, 36));
-            var nextLoc = CreateButton(travelPanel.transform, "NextLocation", "Next Loc", new Vector2(140, 12), new Vector2(100, 36));
-            var travelClose = CreateButton(travelPanel.transform, "TravelClose", "Close", new Vector2(250, 12), new Vector2(90, 36));
+            var actRect = TopBarLayout.ActStatus();
+            var storyStatus = UiTheme.CreateText(topBar.transform, "StoryStatus",
+                HudStatusCopy.ActLineForLocation(PrototypeContent.LocationPretoria),
+                UiStyleTokens.CaptionFontSize, Vector2.zero, new Vector2(actRect.W, actRect.H), TextAnchor.MiddleRight);
+            storyStatus.color = UiTheme.Muted;
+            storyStatus.horizontalOverflow = HorizontalWrapMode.Overflow;
+            PlaceStatusRect(storyStatus.rectTransform, actRect);
 
-            // Companies panel
-            var coPanel = CreatePanel(canvasGo.transform, "CompaniesPanel", new Vector2(0.2f, 0.15f), new Vector2(0.8f, 0.85f),
-                new Vector2(0, 0), new Vector2(0, 0), new Color(0.1f, 0.1f, 0.16f, 0.96f));
-            var coBody = CreateText(coPanel.transform, "CompaniesBody", "Companies", 13,
-                new Vector2(12, -12), new Vector2(-24, 280), TextAnchor.UpperLeft);
-            Stretch(coBody.rectTransform, new Vector2(0, 0.22f), new Vector2(1, 1), new Vector2(12, 12), new Vector2(-12, -12));
-            var foundZip2 = CreateButton(coPanel.transform, "FoundZip2", "Found Zip2", new Vector2(12, 12), new Vector2(140, 36));
-            var foundX = CreateButton(coPanel.transform, "FoundXCom", "Found X.com", new Vector2(160, 12), new Vector2(140, 36));
-            var coClose = CreateButton(coPanel.transform, "CompaniesClose", "Close", new Vector2(310, 12), new Vector2(100, 36));
+            var inboxPanel = UiTheme.CreateCenteredSheet(canvasGo.transform, "InboxPanel");
+            UiTheme.AddSheetHeader(inboxPanel, "Inbox", "InboxClose", out _);
+            var inboxList = UiTheme.CreateText(inboxPanel.transform, "InboxList", "",
+                UiStyleTokens.BodyFontSize, new Vector2(16, -48), new Vector2(-32, 160), TextAnchor.UpperLeft);
+            UiTheme.Stretch(inboxList.rectTransform, new Vector2(0, 0.50f), new Vector2(1, 1),
+                new Vector2(20, 8), new Vector2(-20, -48));
+            var inboxDetail = UiTheme.CreateText(inboxPanel.transform, "InboxDetail", "",
+                UiStyleTokens.CaptionFontSize, new Vector2(16, -8), new Vector2(-32, 120), TextAnchor.UpperLeft);
+            inboxDetail.color = UiTheme.Muted;
+            UiTheme.Stretch(inboxDetail.rectTransform, new Vector2(0, 0.16f), new Vector2(1, 0.50f),
+                new Vector2(20, 8), new Vector2(-20, -8));
+            var acceptBtn = UiTheme.CreateButton(inboxPanel.transform, "AcceptButton", "Accept",
+                new Vector2(20, 14), new Vector2(100, 32), true);
+            var resolveBtn = UiTheme.CreateButton(inboxPanel.transform, "ResolveButton", "Resolve",
+                new Vector2(128, 14), new Vector2(100, 32), true);
+            var prevTicket = UiTheme.CreateButton(inboxPanel.transform, "PrevTicket", "Prev",
+                new Vector2(236, 14), new Vector2(64, 32), false);
+            var nextTicket = UiTheme.CreateButton(inboxPanel.transform, "NextTicket", "Next",
+                new Vector2(308, 14), new Vector2(64, 32), false);
+            var inboxClose = inboxPanel.transform.Find("InboxClose").GetComponent<Button>();
 
-            // Problem resolve panel
-            var resolvePanel = CreatePanel(canvasGo.transform, "ProblemResolvePanel", new Vector2(0.15f, 0.2f), new Vector2(0.85f, 0.88f),
-                new Vector2(0, 0), new Vector2(0, 0), new Color(0.09f, 0.12f, 0.1f, 0.97f));
-            var resHeader = CreateText(resolvePanel.transform, "ResolveHeader", "Problem", 18,
-                new Vector2(16, -12), new Vector2(500, 32), TextAnchor.UpperLeft);
-            var resBody = CreateText(resolvePanel.transform, "ResolveBody", "", 13,
-                new Vector2(16, -48), new Vector2(-32, 120), TextAnchor.UpperLeft);
-            Stretch(resBody.rectTransform, new Vector2(0, 0.45f), new Vector2(1, 0.9f), new Vector2(16, 8), new Vector2(-16, -8));
+            var travelPanel = UiTheme.CreateCenteredSheet(canvasGo.transform, "TravelPanel");
+            UiTheme.AddSheetHeader(travelPanel, "Map", "TravelClose", out _);
+            var travelList = UiTheme.CreateText(travelPanel.transform, "TravelList", "",
+                UiStyleTokens.BodyFontSize, new Vector2(16, -48), new Vector2(-32, 200), TextAnchor.UpperLeft);
+            UiTheme.Stretch(travelList.rectTransform, new Vector2(0, 0.16f), new Vector2(1, 1),
+                new Vector2(20, 8), new Vector2(-20, -48));
+            var travelBtn = UiTheme.CreateButton(travelPanel.transform, "TravelButton", "Travel",
+                new Vector2(20, 14), new Vector2(120, 32), true);
+            var prevLoc = UiTheme.CreateButton(travelPanel.transform, "PrevLocation", "Prev",
+                new Vector2(148, 14), new Vector2(80, 32), false);
+            var nextLoc = UiTheme.CreateButton(travelPanel.transform, "NextLocation", "Next",
+                new Vector2(236, 14), new Vector2(80, 32), false);
+            var travelClose = travelPanel.transform.Find("TravelClose").GetComponent<Button>();
+
+            var coPanel = UiTheme.CreateCenteredSheet(canvasGo.transform, "CompaniesPanel");
+            UiTheme.AddSheetHeader(coPanel, "Companies", "CompaniesClose", out _);
+            var coBody = UiTheme.CreateText(coPanel.transform, "CompaniesBody", "",
+                UiStyleTokens.BodyFontSize, new Vector2(16, -48), new Vector2(-32, 280), TextAnchor.UpperLeft);
+            UiTheme.Stretch(coBody.rectTransform, new Vector2(0, 0.16f), new Vector2(1, 1),
+                new Vector2(20, 8), new Vector2(-20, -48));
+            var foundZip2 = UiTheme.CreateButton(coPanel.transform, "FoundZip2", "Found Zip2",
+                new Vector2(20, 14), new Vector2(140, 32), true);
+            var foundX = UiTheme.CreateButton(coPanel.transform, "FoundXCom", "Found X.com",
+                new Vector2(168, 14), new Vector2(140, 32), true);
+            var coClose = coPanel.transform.Find("CompaniesClose").GetComponent<Button>();
+
+            var resolvePanel = UiTheme.CreateCenteredSheet(canvasGo.transform, "ProblemResolvePanel");
+            UiTheme.AddSheetHeader(resolvePanel, "Problem", "ResolveClose", out var resHeader);
+            var resBody = UiTheme.CreateText(resolvePanel.transform, "ResolveBody", "",
+                UiStyleTokens.BodyFontSize, new Vector2(16, -48), new Vector2(-32, 120), TextAnchor.UpperLeft);
+            UiTheme.Stretch(resBody.rectTransform, new Vector2(0, 0.42f), new Vector2(1, 1),
+                new Vector2(20, 8), new Vector2(-20, -48));
             var resChoices = new GameObject("ResolveChoices", typeof(RectTransform), typeof(VerticalLayoutGroup));
             resChoices.transform.SetParent(resolvePanel.transform, false);
-            Stretch(resChoices.GetComponent<RectTransform>(), new Vector2(0, 0.12f), new Vector2(1, 0.45f),
-                new Vector2(16, 8), new Vector2(-16, -8));
+            UiTheme.Stretch(resChoices.GetComponent<RectTransform>(), new Vector2(0, 0.04f), new Vector2(1, 0.42f),
+                new Vector2(20, 14), new Vector2(-20, -8));
             var rVlg = resChoices.GetComponent<VerticalLayoutGroup>();
-            rVlg.spacing = 6;
+            rVlg.spacing = UiStyleTokens.ButtonGap;
             rVlg.childControlWidth = true;
             rVlg.childControlHeight = false;
-            var resClose = CreateButton(resolvePanel.transform, "ResolveClose", "Close", new Vector2(16, 12), new Vector2(100, 34));
+            rVlg.childForceExpandWidth = true;
+            var resClose = resolvePanel.transform.Find("ResolveClose").GetComponent<Button>();
 
-            // Dialogue panel (bottom)
-            var dialoguePanel = CreatePanel(canvasGo.transform, "DialoguePanel", new Vector2(0.08f, 0), new Vector2(0.92f, 0.34f),
-                new Vector2(0, 10), new Vector2(0, 10), new Color(0.05f, 0.05f, 0.1f, 0.96f));
-            var speaker = CreateText(dialoguePanel.transform, "Speaker", "Speaker", 16,
-                new Vector2(16, -12), new Vector2(400, 28), TextAnchor.UpperLeft);
-            var body = CreateText(dialoguePanel.transform, "Body", "…", 14,
-                new Vector2(16, -44), new Vector2(-32, 80), TextAnchor.UpperLeft);
-            Stretch(body.rectTransform, new Vector2(0, 0.35f), new Vector2(1, 0.85f), new Vector2(16, 8), new Vector2(-16, -8));
-            var contBtn = CreateButton(dialoguePanel.transform, "ContinueButton", "Continue", new Vector2(-140, 12), new Vector2(120, 32));
-            var contRt = contBtn.GetComponent<RectTransform>();
-            contRt.anchorMin = new Vector2(1, 0);
-            contRt.anchorMax = new Vector2(1, 0);
-            contRt.pivot = new Vector2(1, 0);
-            contRt.anchoredPosition = new Vector2(-16, 12);
+            var menuPanel = UiTheme.CreateCenteredSheet(canvasGo.transform, "MenuPanel");
+            var menuClose = UiTheme.AddSheetHeader(menuPanel, "Menu", "MenuClose", out _);
+            var menuButtons = new GameObject("MenuButtons", typeof(RectTransform), typeof(VerticalLayoutGroup));
+            menuButtons.transform.SetParent(menuPanel.transform, false);
+            UiTheme.Stretch(menuButtons.GetComponent<RectTransform>(), new Vector2(0.18f, 0.08f), new Vector2(0.82f, 0.82f),
+                new Vector2(0, 12), new Vector2(0, -12));
+            var mVlg = menuButtons.GetComponent<VerticalLayoutGroup>();
+            mVlg.spacing = 10;
+            mVlg.childAlignment = TextAnchor.MiddleCenter;
+            mVlg.childControlWidth = true;
+            mVlg.childControlHeight = false;
+            mVlg.childForceExpandWidth = true;
+            var menuInbox = CreateMenuButton(menuButtons.transform, "MenuInbox", "Inbox", true);
+            var menuMap = CreateMenuButton(menuButtons.transform, "MenuMap", "Map", true);
+            var menuCompanies = CreateMenuButton(menuButtons.transform, "MenuCompanies", "Companies", true);
+            var menuStory = CreateMenuButton(menuButtons.transform, "MenuStory", "Story", true);
+            var menuSave = CreateMenuButton(menuButtons.transform, "MenuSave", "Save", false);
+            var menuLoad = CreateMenuButton(menuButtons.transform, "MenuLoad", "Load", false);
+            var menuTitle = CreateMenuButton(menuButtons.transform, "MenuTitle", "Title", false);
+            var menuResume = CreateMenuButton(menuButtons.transform, "MenuResume", "Resume", false);
+
+            var storyPanel = UiTheme.CreateCenteredSheet(canvasGo.transform, "StoryPanel");
+            var storyClose = UiTheme.AddSheetHeader(storyPanel, "Story", "StoryClose", out _);
+            var storySheetStatus = UiTheme.CreateText(storyPanel.transform, "StorySheetStatus", "Act 1",
+                UiStyleTokens.BodyFontSize, new Vector2(20, -56), new Vector2(-40, 200), TextAnchor.UpperLeft);
+            storySheetStatus.color = UiTheme.Muted;
+            UiTheme.Stretch(storySheetStatus.rectTransform, new Vector2(0, 0.22f), new Vector2(1, 1),
+                new Vector2(20, 8), new Vector2(-20, -48));
+            var storyContinue = UiTheme.CreateButton(storyPanel.transform, "StoryContinue", "Continue",
+                new Vector2(20, 14), new Vector2(140, 32), true);
+
+            var dialoguePanel = new GameObject("DialoguePanel", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
+            dialoguePanel.transform.SetParent(canvasGo.transform, false);
+            var dRt = dialoguePanel.GetComponent<RectTransform>();
+            dRt.anchorMin = new Vector2(0f, DialogueStripLayout.AnchorMinY);
+            dRt.anchorMax = new Vector2(1f, DialogueStripLayout.AnchorMaxY);
+            dRt.offsetMin = new Vector2(0f, DialogueStripLayout.BottomPad);
+            dRt.offsetMax = Vector2.zero;
+            var dImg = dialoguePanel.GetComponent<Image>();
+            dImg.color = UiTheme.DialogueFill;
+            dImg.raycastTarget = true;
+            UiTheme.CreateHairline(dialoguePanel.transform, "DialogueTopEdge",
+                new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1),
+                new Vector2(0, 1), new Color(UiTheme.Border.r, UiTheme.Border.g, UiTheme.Border.b, 0.35f));
+
+            var portraitGo = new GameObject("Portrait", typeof(RectTransform), typeof(Image));
+            portraitGo.transform.SetParent(dialoguePanel.transform, false);
+            var portraitRt = portraitGo.GetComponent<RectTransform>();
+            portraitRt.anchorMin = new Vector2(0, 0);
+            portraitRt.anchorMax = new Vector2(0, 1);
+            portraitRt.pivot = new Vector2(0, 0.5f);
+            portraitRt.anchoredPosition = new Vector2(16, 0);
+            portraitRt.sizeDelta = new Vector2(88, -20);
+            var portraitImg = portraitGo.GetComponent<Image>();
+            portraitImg.color = Color.white;
+            portraitImg.preserveAspect = true;
+            portraitImg.raycastTarget = false;
+
+            var speaker = UiTheme.CreateText(dialoguePanel.transform, "Speaker", "",
+                UiStyleTokens.CaptionFontSize, new Vector2(118, -10), new Vector2(420, 18), TextAnchor.MiddleLeft);
+            speaker.color = UiTheme.Accent;
+            speaker.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var body = UiTheme.CreateText(dialoguePanel.transform, "Body", "…",
+                UiStyleTokens.BodyFontSize, new Vector2(118, -32), new Vector2(-140, 56), TextAnchor.UpperLeft);
+            body.color = UiTheme.Title;
+            body.horizontalOverflow = HorizontalWrapMode.Wrap;
+            UiTheme.Stretch(body.rectTransform, new Vector2(0, 0.36f), new Vector2(1, 0.82f),
+                new Vector2(118, 8), new Vector2(-120, -6));
+            var contBtn = UiTheme.CreateGhostButton(dialoguePanel.transform, "ContinueButton", "Continue",
+                new Vector2(-16, 10), new Vector2(110, 24), new Vector2(1, 0), new Vector2(1, 0));
 
             var choicesRoot = new GameObject("ChoicesRoot", typeof(RectTransform), typeof(VerticalLayoutGroup));
             choicesRoot.transform.SetParent(dialoguePanel.transform, false);
-            Stretch(choicesRoot.GetComponent<RectTransform>(), new Vector2(0, 0), new Vector2(1, 0.35f),
-                new Vector2(16, 48), new Vector2(-16, 8));
+            var cRt = choicesRoot.GetComponent<RectTransform>();
+            cRt.anchorMin = new Vector2(0f, 0f);
+            cRt.anchorMax = new Vector2(1f, 0f);
+            cRt.pivot = new Vector2(0f, 0f);
+            cRt.anchoredPosition = new Vector2(DialogueStripLayout.ChoiceLeft, DialogueStripLayout.ChoiceStackBottom);
+            cRt.sizeDelta = new Vector2(
+                -(DialogueStripLayout.ChoiceLeft + DialogueStripLayout.ChoiceRightPad),
+                DialogueStripLayout.ChoiceStackHeight(DialogueStripLayout.MaxChoiceRows));
             var vlg = choicesRoot.GetComponent<VerticalLayoutGroup>();
-            vlg.spacing = 4;
-            vlg.childAlignment = TextAnchor.UpperCenter;
+            vlg.spacing = DialogueStripLayout.ChoiceRowGap;
+            vlg.childAlignment = TextAnchor.LowerLeft;
             vlg.childControlHeight = false;
             vlg.childControlWidth = true;
+            vlg.childForceExpandWidth = true;
 
-            // Wire
             var inboxUi = canvasGo.AddComponent<InboxUI>();
-            inboxUi.Bind(session, inboxPanel, inboxList, inboxDetail, acceptBtn, inboxClose, inboxToggle);
+            inboxUi.Bind(session, inboxPanel, inboxList, inboxDetail, acceptBtn, inboxClose, null);
             inboxUi.BindResolveButton(resolveBtn);
             inboxUi.BindNavButtons(prevTicket, nextTicket);
 
             var travelUi = canvasGo.AddComponent<TravelMapUI>();
-            travelUi.Bind(session, travelPanel, travelList, travelBtn, travelClose, mapToggle);
-            travelUi.BindLocationNav(null, nextLoc);
+            travelUi.Bind(session, travelPanel, travelList, travelBtn, travelClose, null);
+            travelUi.BindLocationNav(prevLoc, nextLoc);
 
             var dialogueUi = canvasGo.AddComponent<DialogueUI>();
-            dialogueUi.Bind(dialoguePanel, speaker, body, contBtn, choicesRoot.transform);
+            dialogueUi.Bind(dialoguePanel, speaker, body, contBtn, choicesRoot.transform, portraitImg);
 
             var coUi = canvasGo.AddComponent<CompanyDashboardUI>();
-            coUi.Bind(session, coPanel, coBody, foundZip2, foundX, coClose, coToggle);
+            coUi.Bind(session, coPanel, coBody, foundZip2, foundX, coClose, null);
 
             var resolveUi = canvasGo.AddComponent<ProblemResolveUI>();
             resolveUi.Bind(resolvePanel, resHeader, resBody, resChoices.transform, resClose);
 
             var storyUi = canvasGo.AddComponent<Act1StoryUI>();
-            storyUi.Bind(session, storyBtn, storyStatus);
+            storyUi.Bind(session, storyContinue, storySheetStatus, null, storyClose);
 
-            canvasGo.AddComponent<HudLocationLabel>().Init(locLabel);
+            canvasGo.AddComponent<HudLocationLabel>().Init(locLabel, storyStatus);
+
+            var hud = canvasGo.AddComponent<HudPanelController>();
+            hud.Bind(topBar, inboxPanel, travelPanel, coPanel, resolvePanel, dialoguePanel, menuPanel, storyPanel, overlay);
+
+            menuInbox.onClick.AddListener(() => inboxUi.Show());
+            menuMap.onClick.AddListener(() => travelUi.Show());
+            menuCompanies.onClick.AddListener(() => coUi.Show());
+            menuStory.onClick.AddListener(() =>
+            {
+                hud.Open(HudLargePanel.Story);
+                storyUi.RefreshStatus();
+            });
+            menuResume.onClick.AddListener(() => hud.Close());
+            menuClose.onClick.AddListener(() => hud.Close());
+            menuSave.onClick.AddListener(() =>
+            {
+                if (GameBootstrap.Instance != null && GameBootstrap.Instance.SaveGame())
+                    Debug.Log("[ElonLifeSim] Game saved.");
+            });
+            menuLoad.onClick.AddListener(() =>
+            {
+                if (GameBootstrap.Instance != null && GameBootstrap.Instance.LoadGame())
+                {
+                    hud.Close();
+                    storyUi.RefreshStatus();
+                    var loc = GameBootstrap.RequireSession()?.Travel.CurrentLocationId;
+                    if (!string.IsNullOrEmpty(loc))
+                    {
+                        var scene = PrototypeContent.GetSceneForLocation(loc);
+                        if (!string.IsNullOrEmpty(scene) &&
+                            UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != scene)
+                            UnityEngine.SceneManagement.SceneManager.LoadScene(scene);
+                    }
+                }
+            });
+            menuTitle.onClick.AddListener(() =>
+            {
+                UnityEngine.SceneManagement.SceneManager.LoadScene(PrototypeContent.SceneMainMenu);
+            });
 
             inboxPanel.SetActive(false);
             travelPanel.SetActive(false);
             coPanel.SetActive(false);
             resolvePanel.SetActive(false);
+            menuPanel.SetActive(false);
+            storyPanel.SetActive(false);
             dialoguePanel.SetActive(false);
+            overlay.SetActive(false);
+            topBar.SetActive(true);
 
-            Debug.Log("[ElonLifeSim] PLACEHOLDER HUD built (Inbox/Map/Companies/Story/Resolve).");
+            DontDestroyOnLoad(canvasGo);
+        }
+
+        private static void PlaceStatusRect(RectTransform rt, HudRect rect)
+        {
+            rt.anchorMin = new Vector2(0, 0);
+            rt.anchorMax = new Vector2(0, 0);
+            rt.pivot = new Vector2(0, 0);
+            rt.sizeDelta = new Vector2(rect.W, rect.H);
+            rt.anchoredPosition = new Vector2(rect.X, TopBarLayout.UnityYFromBottom(rect));
+        }
+
+        private static Button CreateMenuButton(Transform parent, string name, string label, bool primary)
+        {
+            var btn = UiTheme.CreateButton(parent, name, label, Vector2.zero, new Vector2(0, 40), primary);
+            var rt = btn.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(0, 40);
+            var le = btn.gameObject.AddComponent<LayoutElement>();
+            le.preferredHeight = 40;
+            le.minHeight = 40;
+            le.flexibleWidth = 1f;
+            return btn;
         }
 
         private static void EnsureEventSystem()
@@ -168,80 +313,17 @@ namespace ElonLifeSim.Unity.UI
                 typeof(UnityEngine.EventSystems.StandaloneInputModule));
             DontDestroyOnLoad(es);
         }
-
-        private static GameObject CreatePanel(Transform parent, string name,
-            Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax, Color color)
-        {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
-            go.transform.SetParent(parent, false);
-            var rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = anchorMin;
-            rt.anchorMax = anchorMax;
-            rt.offsetMin = offsetMin;
-            rt.offsetMax = offsetMax;
-            go.GetComponent<Image>().color = color;
-            return go;
-        }
-
-        private static Button CreateButton(Transform parent, string name, string label, Vector2 pos, Vector2 size)
-        {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
-            go.transform.SetParent(parent, false);
-            var rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0, 0);
-            rt.anchorMax = new Vector2(0, 0);
-            rt.pivot = new Vector2(0, 0);
-            rt.anchoredPosition = pos;
-            rt.sizeDelta = size;
-            go.GetComponent<Image>().color = new Color(0.2f, 0.35f, 0.55f, 1f);
-
-            var text = CreateText(go.transform, "Label", label, 13, Vector2.zero, size, TextAnchor.MiddleCenter);
-            Stretch(text.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            return go.GetComponent<Button>();
-        }
-
-        private static Text CreateText(Transform parent, string name, string content, int size,
-            Vector2 pos, Vector2 dim, TextAnchor anchor)
-        {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
-            go.transform.SetParent(parent, false);
-            var rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0, 1);
-            rt.anchorMax = new Vector2(0, 1);
-            rt.pivot = new Vector2(0, 1);
-            rt.anchoredPosition = pos;
-            rt.sizeDelta = dim;
-            var t = go.GetComponent<Text>();
-            t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            if (t.font == null)
-                t.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
-            t.text = content;
-            t.fontSize = size;
-            t.color = Color.white;
-            t.alignment = anchor;
-            t.horizontalOverflow = HorizontalWrapMode.Wrap;
-            t.verticalOverflow = VerticalWrapMode.Overflow;
-            t.supportRichText = true;
-            return t;
-        }
-
-        private static void Stretch(RectTransform rt, Vector2 aMin, Vector2 aMax, Vector2 oMin, Vector2 oMax)
-        {
-            rt.anchorMin = aMin;
-            rt.anchorMax = aMax;
-            rt.offsetMin = oMin;
-            rt.offsetMax = oMax;
-            rt.pivot = new Vector2(0.5f, 0.5f);
-        }
     }
 
     public sealed class HudLocationLabel : MonoBehaviour
     {
         private Text _label;
+        private Text _act;
 
-        public void Init(Text label)
+        public void Init(Text label, Text act = null)
         {
             _label = label;
+            _act = act;
             Refresh();
         }
 
@@ -249,10 +331,14 @@ namespace ElonLifeSim.Unity.UI
 
         private void Refresh()
         {
-            if (_label == null) return;
             var session = GameBootstrap.RequireSession();
-            if (session?.Travel.CurrentLocation != null)
-                _label.text = session.Travel.CurrentLocation.DisplayName;
+            var loc = session?.Travel.CurrentLocation;
+            string id = loc?.Id ?? PrototypeContent.LocationPretoria;
+            string display = loc != null ? loc.DisplayName : "Pretoria, South Africa";
+            if (_label != null)
+                _label.text = HudStatusCopy.LocationLine(display);
+            if (_act != null)
+                _act.text = HudStatusCopy.ActLineForLocation(id);
         }
     }
 }

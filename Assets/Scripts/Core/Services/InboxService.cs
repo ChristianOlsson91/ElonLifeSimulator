@@ -106,5 +106,14 @@ namespace ElonLifeSim.Core.Services
             _tickets.Clear();
             InboxChanged?.Invoke();
         }
+
+        /// <summary>Restores a ticket with its saved status. Used by load.</summary>
+        public void RestoreTicket(InboxTicket ticket)
+        {
+            if (ticket == null)
+                throw new ArgumentNullException(nameof(ticket));
+            _tickets[ticket.Id] = ticket.Clone();
+            InboxChanged?.Invoke();
+        }
     }
 }
