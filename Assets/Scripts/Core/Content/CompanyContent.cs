@@ -12,6 +12,12 @@ namespace ElonLifeSim.Core.Content
         public const string Personal = "personal";
         public const string Zip2 = "zip2";
         public const string XCom = "xcom";
+        public const string SpaceX = "spacex";
+        public const string Tesla = "tesla";
+        public const string Neuralink = "neuralink";
+        public const string Boring = "boring";
+        public const string XPlatform = "xplatform";
+        public const string Xai = "xai";
 
         public static IReadOnlyList<CompanyState> CreateStartingCompanies()
         {
@@ -43,8 +49,19 @@ namespace ElonLifeSim.Core.Content
                     progress: 0,
                     publicOpinion: 40,
                     engineeringLevel: 0,
-                    status: CompanyStatus.NotFounded)
+                    status: CompanyStatus.NotFounded),
+                Later(SpaceX, "SpaceX", "Launch vehicles, Dragon, and Starlink."),
+                Later(Tesla, "Tesla", "Electric cars and, after 2016, SolarCity energy."),
+                Later(Neuralink, "Neuralink", "Brain-computer interfaces, first human implant 2024."),
+                Later(Boring, "The Boring Company", "Tunnels and the Las Vegas Loop."),
+                Later(XPlatform, "X", "The platform formerly named Twitter."),
+                Later(Xai, "xAI", "Grok and frontier model training.")
             };
+        }
+
+        private static CompanyState Later(string id, string name, string summary)
+        {
+            return new CompanyState(id, name, summary, 0, 0, 40, 0, CompanyStatus.NotFounded);
         }
     }
 }

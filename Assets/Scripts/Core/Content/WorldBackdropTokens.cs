@@ -79,6 +79,12 @@ namespace ElonLifeSim.Core.Content
                 return PaloAlto();
             if (locationId == PrototypeContent.LocationHawthorne)
                 return Hawthorne();
+            if (locationId == PrototypeContent.LocationMars)
+                return Mars();
+            if (locationId == PrototypeContent.LocationStarbase)
+                return Starbase();
+            if (locationId != PrototypeContent.LocationPretoria && locationId != PrototypeContent.LocationToronto)
+                return LaterSite();
             return Pretoria();
         }
 
@@ -101,6 +107,39 @@ namespace ElonLifeSim.Core.Content
                 0.070f, 0.110f, 0.200f,
                 0.220f, 0.260f, 0.340f,
                 0.160f, 0.175f, 0.205f,
+                -2.75f, 3.70f,
+                -0.72f, 0.44f);
+        }
+
+        public static WorldBackdropPalette LaterSite()
+        {
+            return new WorldBackdropPalette(
+                "later",
+                0.055f, 0.070f, 0.110f,
+                0.240f, 0.220f, 0.200f,
+                0.170f, 0.165f, 0.160f,
+                -2.75f, 3.70f,
+                -0.72f, 0.44f);
+        }
+
+        public static WorldBackdropPalette Starbase()
+        {
+            return new WorldBackdropPalette(
+                PrototypeContent.LocationStarbase,
+                0.040f, 0.060f, 0.100f,
+                0.320f, 0.220f, 0.140f,
+                0.220f, 0.180f, 0.120f,
+                -2.75f, 3.70f,
+                -0.72f, 0.44f);
+        }
+
+        public static WorldBackdropPalette Mars()
+        {
+            return new WorldBackdropPalette(
+                PrototypeContent.LocationMars,
+                0.180f, 0.070f, 0.040f,
+                0.420f, 0.180f, 0.080f,
+                0.360f, 0.160f, 0.080f,
                 -2.75f, 3.70f,
                 -0.72f, 0.44f);
         }
