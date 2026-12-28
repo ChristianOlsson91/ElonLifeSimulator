@@ -9,6 +9,7 @@ namespace ElonLifeSim.Core.Content
     /// </summary>
     public static class CompanyContent
     {
+        public const string Personal = "personal";
         public const string Zip2 = "zip2";
         public const string XCom = "xcom";
 
@@ -16,6 +17,15 @@ namespace ElonLifeSim.Core.Content
         {
             return new List<CompanyState>
             {
+                new CompanyState(
+                    Personal,
+                    "Personal Journey",
+                    summary: "Work, study, and the years before a company exists.",
+                    money: 8,
+                    progress: 0,
+                    publicOpinion: 50,
+                    engineeringLevel: 0,
+                    status: CompanyStatus.Active),
                 new CompanyState(
                     Zip2,
                     "Zip2",

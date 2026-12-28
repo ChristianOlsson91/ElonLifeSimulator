@@ -6,8 +6,8 @@ using UnityEngine.UI;
 namespace ElonLifeSim.Unity.UI
 {
     /// <summary>
-    /// Drives Act 1 beat dialogues from the centered Story sheet:
-    /// Continue → PlayCurrentBeat → DialogueUI (bottom banner).
+    /// Drives the current story beat from the centered Story sheet.
+    /// Act 1 uses Act1Progression; later acts use CampaignProgression.
     /// </summary>
     public sealed class Act1StoryUI : MonoBehaviour
     {
@@ -67,16 +67,16 @@ namespace ElonLifeSim.Unity.UI
                 _session = GameBootstrap.RequireSession();
             if (_session == null) return;
 
-            if (_session.Act1.IsComplete)
+            if (StoryFinished())
             {
                 RefreshStatus();
                 return;
             }
 
-            var dialogue = _session.GetAct1Dialogue();
+            var dialogue = _session.GetCurrentStoryDialogue();
             if (dialogue == null)
             {
-                _session.AdvanceAct1Beat();
+                _session.AdvanceCurrentStoryBeat();
                 RefreshStatus();
                 return;
             }
@@ -84,7 +84,7 @@ namespace ElonLifeSim.Unity.UI
             var dialogueUi = FindFirstObjectByType<DialogueUI>();
             if (dialogueUi == null)
             {
-                _session.AdvanceAct1Beat();
+                _session.AdvanceCurrentStoryBeat();
                 RefreshStatus();
                 return;
             }
@@ -94,10 +94,10 @@ namespace ElonLifeSim.Unity.UI
             dialogueUi.Play(dialogue, onComplete: () =>
             {
                 _playing = false;
-                _session.AdvanceAct1Beat();
+                _session.AdvanceCurrentStoryBeat();
                 RefreshStatus();
 
-                if (_session.Act1.IsComplete)
+                if (StoryFinished() || (_session.Act1.IsComplete && _session.Campaign.CurrentActBeatsComplete))
                     FindFirstObjectByType<InboxUI>()?.Show();
             });
         }
@@ -110,16 +110,31 @@ namespace ElonLifeSim.Unity.UI
 
             string sheet;
             string bar;
-            if (_session.Act1.IsComplete)
-            {
-                sheet = "Act 1 complete  ·  Canada unlocked  ·  Found Zip2 when ready";
-                bar = "Act 1 complete";
-            }
-            else
+            if (!_session.Act1.IsComplete)
             {
                 var beat = "Act 1  ·  " + _session.Act1.GetBeatLocationLabel();
                 sheet = beat;
                 bar = beat;
+            }
+            else if (_session.Campaign.CurrentAct != null && !_session.Campaign.CurrentActBeatsComplete)
+            {
+                var act = _session.Campaign.CurrentAct;
+                var label = _session.Campaign.CurrentBeat != null
+                    ? _session.Campaign.CurrentBeat.Label
+                    : act.Title;
+                sheet = "Act " + act.Number + "  ·  " + label;
+                bar = sheet;
+            }
+            else if (_session.Campaign.CurrentAct != null)
+            {
+                sheet = "Act " + _session.Campaign.CurrentAct.Number + " complete  ·  " +
+                        (_session.Campaign.CurrentAct.HandOffTitle ?? "Continue");
+                bar = "Act " + _session.Campaign.CurrentAct.Number + " complete";
+            }
+            else
+            {
+                sheet = "Act 1 complete  ·  Canada unlocked";
+                bar = "Act 1 complete";
             }
 
             if (statusLabel != null)
@@ -128,17 +143,36 @@ namespace ElonLifeSim.Unity.UI
                 topBarStatus.text = bar;
 
             if (continueButton != null)
-                continueButton.gameObject.SetActive(!_session.Act1.IsComplete);
+                continueButton.gameObject.SetActive(!StoryFinished());
         }
 
-        /// <summary>Auto-start first beat once when entering Pretoria.</summary>
         public void TryAutoStart()
         {
             if (_session == null)
                 _session = GameBootstrap.RequireSession();
-            if (_session == null || _session.Act1.IsComplete) return;
-            if (_session.Act1.CurrentBeat == Act1Progression.Beat.HomeChoice)
+            if (_session == null) return;
+            if (!_session.Act1.IsComplete &&
+                _session.Act1.CurrentBeat == Act1Progression.Beat.HomeChoice)
+            {
                 PlayCurrentBeat();
+                return;
+            }
+
+            if (_session.Act1.IsComplete &&
+                _session.Campaign.CurrentBeat != null &&
+                _session.Campaign.BeatIndex == 0)
+            {
+                PlayCurrentBeat();
+            }
+        }
+
+        private bool StoryFinished()
+        {
+            if (!_session.Act1.IsComplete)
+                return false;
+            if (_session.Campaign.CurrentAct == null)
+                return true;
+            return _session.Campaign.CurrentActBeatsComplete;
         }
     }
 }

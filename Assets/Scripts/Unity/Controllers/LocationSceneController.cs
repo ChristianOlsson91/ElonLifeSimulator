@@ -60,7 +60,7 @@ namespace ElonLifeSim.Unity.Controllers
             ElonAppearanceController.Ensure();
             ElonAppearanceApplier.Apply(locationId);
 
-            if (playAct1OnStart && locationId == PrototypeContent.LocationPretoria && !s_act1AutoStarted)
+            if (playAct1OnStart && !s_act1AutoStarted)
             {
                 s_act1AutoStarted = true;
                 var story = FindFirstObjectByType<Act1StoryUI>();
