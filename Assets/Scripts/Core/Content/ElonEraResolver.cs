@@ -45,6 +45,8 @@ namespace ElonLifeSim.Core.Content
                 return EraYoungAdult90s;
             if (locationId == PrototypeContent.LocationPaloAlto)
                 return EraEarly2000s;
+            if (locationId == PrototypeContent.LocationHawthorne)
+                return EraEarly2000s;
             if (locationId == "mars" || locationId == EraMars)
                 return EraMars;
             return EraModern;

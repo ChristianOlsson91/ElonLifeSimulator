@@ -14,11 +14,13 @@ namespace ElonLifeSim.Core.Content
         public const string LocationPretoria = "pretoria";
         public const string LocationToronto = "toronto";
         public const string LocationPaloAlto = "palo_alto";
+        public const string LocationHawthorne = "hawthorne";
 
         public const string SceneMainMenu = "MainMenu";
         public const string SceneSouthAfrica = "SouthAfrica_Pretoria";
         public const string SceneCanada = "Canada_Toronto";
         public const string SceneSiliconValley = "SiliconValley_PaloAlto";
+        public const string SceneHawthorne = "SpaceX_Hawthorne";
 
         public static IReadOnlyList<GameLocation> CreateLocations()
         {
@@ -41,7 +43,13 @@ namespace ElonLifeSim.Core.Content
                     "Palo Alto / Silicon Valley",
                     SceneSiliconValley,
                     eraHint: "Act 2–3 – Companies",
-                    description: "Zip2, X.com, and the early internet gold rush. PLACEHOLDER hub.")
+                    description: "Zip2, X.com, and the early internet gold rush. PLACEHOLDER hub."),
+                new GameLocation(
+                    LocationHawthorne,
+                    "Hawthorne, California",
+                    SceneHawthorne,
+                    eraHint: "Act 5 – SpaceX",
+                    description: "SpaceX factory floor. Falcon 1 is built here. PLACEHOLDER_ART.")
             };
         }
 

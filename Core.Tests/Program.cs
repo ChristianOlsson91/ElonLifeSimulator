@@ -64,6 +64,7 @@ namespace ElonLifeSim.Core.Tests
             Run("SaveLoad_RoundTrip_PreservesAct1AndLocation", TestSaveLoadRoundTrip);
             Run("Act2_Canada_BeatsUnlockPaloAlto", TestAct2Canada);
             Run("Act3_Zip2_StartsAfterCanada", TestAct3Zip2);
+            Run("Act4_XCom_StartsAfterZip2", TestAct4XCom);
             Run("HudExclusivity_ToggleOpenCloseAndDialogueClears", TestHudPanelExclusivity);
             Run("HudExclusivity_MenuAndStory", TestHudPanelMenuAndStory);
             Run("UiStyleTokens_HierarchyAndCopy", TestUiStyleTokens);
@@ -611,6 +612,22 @@ namespace ElonLifeSim.Core.Tests
                 "LocationChanged portrait palo");
             Assert(ElonEraResolver.EraFolderForLocation(travel.CurrentLocationId) == "03_early_2000s",
                 "current after palo");
+        }
+
+        private static void TestAct4XCom()
+        {
+            var session = new GameSession();
+            session.StartNewGame();
+            CompleteThroughCanada(session);
+            Assert(session.FoundZip2(), "zip2");
+            int guard = 0;
+            while (session.Campaign.CurrentActNumber == 3 && !session.Campaign.IsActComplete(3) && guard++ < 20)
+                session.AdvanceCurrentStoryBeat();
+            Assert(session.Campaign.HasAct(4), "act 4");
+            Assert(session.ResolveProblem(CompanyProblemsContent.Zip2Sale, 0), "sell zip2");
+            Assert(session.CanFoundXCom(), "can found xcom");
+            Assert(session.FoundXCom(), "found xcom");
+            Assert(session.Inbox.TryGet(Act04Content.EbaySale, out _), "ebay ticket");
         }
 
         private static void TestAct3Zip2()

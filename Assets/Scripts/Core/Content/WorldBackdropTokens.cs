@@ -77,6 +77,8 @@ namespace ElonLifeSim.Core.Content
                 return Toronto();
             if (locationId == PrototypeContent.LocationPaloAlto)
                 return PaloAlto();
+            if (locationId == PrototypeContent.LocationHawthorne)
+                return Hawthorne();
             return Pretoria();
         }
 
@@ -99,6 +101,17 @@ namespace ElonLifeSim.Core.Content
                 0.070f, 0.110f, 0.200f,
                 0.220f, 0.260f, 0.340f,
                 0.160f, 0.175f, 0.205f,
+                -2.75f, 3.70f,
+                -0.72f, 0.44f);
+        }
+
+        public static WorldBackdropPalette Hawthorne()
+        {
+            return new WorldBackdropPalette(
+                PrototypeContent.LocationHawthorne,
+                0.060f, 0.080f, 0.120f,
+                0.280f, 0.240f, 0.200f,
+                0.180f, 0.180f, 0.190f,
                 -2.75f, 3.70f,
                 -0.72f, 0.44f);
         }
