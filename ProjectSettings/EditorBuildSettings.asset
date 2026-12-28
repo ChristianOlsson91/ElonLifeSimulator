@@ -17,5 +17,8 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/SiliconValley_PaloAlto.unity
     guid: a4444444444444444444444444444444
+  - enabled: 1
+    path: Assets/Scenes/SpaceX_Hawthorne.unity
+    guid: a5555555555555555555555555555555
   m_configObjects: {}
 

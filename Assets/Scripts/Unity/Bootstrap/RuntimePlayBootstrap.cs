@@ -54,6 +54,15 @@ namespace ElonLifeSim.Unity.Bootstrap
                 return;
             }
 
+            foreach (var loc in PrototypeContent.CreateLocations())
+            {
+                if (name == loc.SceneName)
+                {
+                    EnsureGameplay(loc.Id);
+                    return;
+                }
+            }
+
             // Unknown scene: at least provide a camera so Game view is not default void.
             EnsureCamera(new Color(0.08f, 0.1f, 0.16f));
         }
