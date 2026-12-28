@@ -109,5 +109,14 @@ namespace ElonLifeSim.Core.Services
             _companies.Clear();
             CompaniesChanged?.Invoke();
         }
+
+        /// <summary>Replaces roster state from a save snapshot.</summary>
+        public void Restore(CompanyState snapshot)
+        {
+            if (snapshot == null)
+                throw new ArgumentNullException(nameof(snapshot));
+            _companies[snapshot.Id] = snapshot.Clone();
+            CompaniesChanged?.Invoke();
+        }
     }
 }

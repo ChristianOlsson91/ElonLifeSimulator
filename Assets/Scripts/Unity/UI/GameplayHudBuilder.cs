@@ -8,7 +8,8 @@ namespace ElonLifeSim.Unity.UI
 {
     /// <summary>
     /// Builds the in-game HUD using <see cref="UiTheme"/> so it matches the main menu.
-    /// Top bar: Inbox / Map / Companies / Story plus location and act. One centered sheet at a time.
+    /// Esc opens a centered menu. Inbox, Map, Companies, and Story are 720x480 sheets.
+    /// The top bar shows location and act only — no HUD nav buttons.
     /// </summary>
     public sealed class GameplayHudBuilder : MonoBehaviour
     {
@@ -39,11 +40,6 @@ namespace ElonLifeSim.Unity.UI
             var topBar = UiTheme.CreatePanel(canvasGo.transform, "TopBar",
                 new Vector2(0, 1), new Vector2(1, 1),
                 new Vector2(0, -barH), new Vector2(0, 0), UiTheme.TopBarFill);
-
-            var navInbox = CreateTopBarNav(topBar.transform, "NavInbox", 0);
-            var navMap = CreateTopBarNav(topBar.transform, "NavMap", 1);
-            var navCompanies = CreateTopBarNav(topBar.transform, "NavCompanies", 2);
-            var navStory = CreateTopBarNav(topBar.transform, "NavStory", 3);
 
             var locRect = TopBarLayout.LocationStatus();
             var locLabel = UiTheme.CreateText(topBar.transform, "LocationLabel",
@@ -140,6 +136,9 @@ namespace ElonLifeSim.Unity.UI
             var menuMap = CreateMenuButton(menuButtons.transform, "MenuMap", "Map", true);
             var menuCompanies = CreateMenuButton(menuButtons.transform, "MenuCompanies", "Companies", true);
             var menuStory = CreateMenuButton(menuButtons.transform, "MenuStory", "Story", true);
+            var menuSave = CreateMenuButton(menuButtons.transform, "MenuSave", "Save", false);
+            var menuLoad = CreateMenuButton(menuButtons.transform, "MenuLoad", "Load", false);
+            var menuTitle = CreateMenuButton(menuButtons.transform, "MenuTitle", "Title", false);
             var menuResume = CreateMenuButton(menuButtons.transform, "MenuResume", "Resume", false);
 
             var storyPanel = UiTheme.CreateCenteredSheet(canvasGo.transform, "StoryPanel");
@@ -234,17 +233,6 @@ namespace ElonLifeSim.Unity.UI
 
             var hud = canvasGo.AddComponent<HudPanelController>();
             hud.Bind(topBar, inboxPanel, travelPanel, coPanel, resolvePanel, dialoguePanel, menuPanel, storyPanel, overlay);
-            hud.BindNav(navInbox, navMap, navCompanies, navStory);
-
-            navInbox.onClick.AddListener(() => inboxUi.Toggle());
-            navMap.onClick.AddListener(() => travelUi.Toggle());
-            navCompanies.onClick.AddListener(() => coUi.Toggle());
-            navStory.onClick.AddListener(() =>
-            {
-                hud.Toggle(HudLargePanel.Story);
-                if (hud.IsOpen(HudLargePanel.Story))
-                    storyUi.RefreshStatus();
-            });
 
             menuInbox.onClick.AddListener(() => inboxUi.Show());
             menuMap.onClick.AddListener(() => travelUi.Show());
@@ -256,6 +244,31 @@ namespace ElonLifeSim.Unity.UI
             });
             menuResume.onClick.AddListener(() => hud.Close());
             menuClose.onClick.AddListener(() => hud.Close());
+            menuSave.onClick.AddListener(() =>
+            {
+                if (GameBootstrap.Instance != null && GameBootstrap.Instance.SaveGame())
+                    Debug.Log("[ElonLifeSim] Game saved.");
+            });
+            menuLoad.onClick.AddListener(() =>
+            {
+                if (GameBootstrap.Instance != null && GameBootstrap.Instance.LoadGame())
+                {
+                    hud.Close();
+                    storyUi.RefreshStatus();
+                    var loc = GameBootstrap.RequireSession()?.Travel.CurrentLocationId;
+                    if (!string.IsNullOrEmpty(loc))
+                    {
+                        var scene = PrototypeContent.GetSceneForLocation(loc);
+                        if (!string.IsNullOrEmpty(scene) &&
+                            UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != scene)
+                            UnityEngine.SceneManagement.SceneManager.LoadScene(scene);
+                    }
+                }
+            });
+            menuTitle.onClick.AddListener(() =>
+            {
+                UnityEngine.SceneManagement.SceneManager.LoadScene(PrototypeContent.SceneMainMenu);
+            });
 
             inboxPanel.SetActive(false);
             travelPanel.SetActive(false);
@@ -268,20 +281,6 @@ namespace ElonLifeSim.Unity.UI
             topBar.SetActive(true);
 
             DontDestroyOnLoad(canvasGo);
-        }
-
-        private static Button CreateTopBarNav(Transform parent, string name, int index)
-        {
-            var rect = TopBarLayout.NavButton(index);
-            var btn = UiTheme.CreateButton(
-                parent,
-                name,
-                TopBarLayout.NavLabels[index],
-                new Vector2(rect.X, TopBarLayout.UnityYFromBottom(rect)),
-                new Vector2(rect.W, rect.H),
-                primary: false);
-            UiTheme.ApplyNavVisual(btn, false);
-            return btn;
         }
 
         private static void PlaceStatusRect(RectTransform rt, HudRect rect)

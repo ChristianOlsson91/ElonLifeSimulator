@@ -110,9 +110,19 @@ namespace ElonLifeSim.Unity.Bootstrap
 
             UiTheme.CreateButton(
                 canvasGo.transform,
+                "ContinueButton",
+                "Continue",
+                new Vector2(-120f, -8f - UiStyleTokens.PrimaryButtonHeight - UiStyleTokens.ButtonGap),
+                new Vector2(primaryW, UiStyleTokens.SecondaryButtonHeight),
+                primary: false,
+                new Vector2(0.5f, 0.5f),
+                new Vector2(0.5f, 0.5f));
+
+            UiTheme.CreateButton(
+                canvasGo.transform,
                 "QuitButton",
                 TitleScreenCopy.SecondaryCta,
-                new Vector2(-120f, -8f - UiStyleTokens.PrimaryButtonHeight - UiStyleTokens.ButtonGap),
+                new Vector2(-120f, -8f - (UiStyleTokens.PrimaryButtonHeight + UiStyleTokens.ButtonGap) * 2f),
                 new Vector2(primaryW, UiStyleTokens.SecondaryButtonHeight),
                 primary: false,
                 new Vector2(0.5f, 0.5f),

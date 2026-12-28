@@ -9,8 +9,8 @@ namespace ElonLifeSim.Core.Services
     /// Facade over Inbox + Travel + Dialogue + Companies + Act1 for a play session.
     /// Pure C# — GameBootstrap (Unity) creates one instance and wires UI to it.
     ///
-    /// Progression: Act1 beats → unlock Canada → travel → Found Zip2 → Zip2 tickets →
-    /// sell Zip2 may unlock X.com founding → X.com tickets.
+    /// Progression: Act1 beats → unlock Canada → later acts (when present on the branch)
+    /// → company founding and inbox problems.
     /// </summary>
     public sealed class GameSession
     {
@@ -51,11 +51,16 @@ namespace ElonLifeSim.Core.Services
             Dialogue = dialogue ?? throw new ArgumentNullException(nameof(dialogue));
             Companies = companies ?? throw new ArgumentNullException(nameof(companies));
             Act1 = act1 ?? throw new ArgumentNullException(nameof(act1));
+            Dialogue.ChoiceMade += OnDialogueChoice;
+        }
+
+        private void OnDialogueChoice(DialogueChoice choice)
+        {
+            Act1.ApplyChoice(choice);
         }
 
         /// <summary>
-        /// Starts Act 1: locations, companies (not founded), Pretoria unlocked, Act1 at Home intro.
-        /// No Zip2 tickets until Zip2 is founded after Act 1.
+        /// Starts Act 1: locations, companies (not founded), Pretoria unlocked, Act1 at the first beat.
         /// </summary>
         public void StartNewGame()
         {
@@ -69,7 +74,6 @@ namespace ElonLifeSim.Core.Services
 
             Travel.RegisterLocations(PrototypeContent.CreateLocations());
             Travel.SetStartingLocation(PrototypeContent.LocationPretoria);
-            // Canada / Palo Alto stay locked until progression unlocks them.
 
             Companies.RegisterMany(CompanyContent.CreateStartingCompanies());
             Act1.Begin();
@@ -78,33 +82,35 @@ namespace ElonLifeSim.Core.Services
             SessionStarted?.Invoke();
         }
 
-        /// <summary>Dialogue for the current Act 1 beat (or null if complete).</summary>
         public DialogueDefinition GetAct1Dialogue()
         {
             return Act1.GetCurrentDialogue();
         }
 
-        /// <summary>
-        /// After the player finishes the current Act 1 beat dialogue, call this.
-        /// Completing the final beat unlocks Canada (and Zip2 founding path).
-        /// </summary>
         public bool AdvanceAct1Beat()
         {
             if (Act1.IsComplete)
                 return false;
 
+            var finished = Act1.CurrentBeat;
             var ok = Act1.Advance();
+            if (ok)
+                DeliverAct1Inbox(finished);
             if (Act1.IsComplete)
-            {
                 OnAct1Complete();
-            }
             return ok;
+        }
+
+        private void DeliverAct1Inbox(Act1Progression.Beat finishedBeat)
+        {
+            foreach (var ticket in Act1Content.CreateInboxForCompletedBeat(finishedBeat))
+                Inbox.ReceiveTicket(ticket);
         }
 
         private void OnAct1Complete()
         {
             Travel.Unlock(PrototypeContent.LocationToronto);
-            // Seed a guidance ticket to travel — not a company problem.
+            ArchiveAct1Clippings();
             Inbox.ReceiveTicket(new InboxTicket(
                 id: "act1_travel_canada",
                 companyId: "personal",
@@ -113,17 +119,37 @@ namespace ElonLifeSim.Core.Services
                 locationDisplayName: "Toronto, Canada",
                 title: "North to Canada",
                 description:
-                    "Act 1 is complete. Canada is unlocked. Travel to Toronto to study, work, " +
-                    "and — when ready — found Zip2 from the Companies panel.",
+                    "A letter, not a company memo. The passport worked. Canada is unlocked. " +
+                    "Travel to Toronto. Zip2 waits until you found it from Companies.",
                 difficulty: 1,
                 rewardDescription: "Arrive in Canada · Found Zip2 available"));
             Act1Completed?.Invoke();
         }
 
-        /// <summary>
-        /// Found Zip2 (requires Act1 complete / Zip2FoundingUnlocked).
-        /// Delivers Zip2-relevant inbox problems through the shared Inbox service.
-        /// </summary>
+        private void ArchiveAct1Clippings()
+        {
+            var ids = new List<string>();
+            foreach (var t in Inbox.ListTickets())
+            {
+                if (t.Id == "act1_travel_canada")
+                    continue;
+                if (TryGetProblem(t.Id, out _))
+                    continue;
+                ids.Add(t.Id);
+            }
+
+            foreach (var id in ids)
+            {
+                if (!Inbox.TryGet(id, out var ticket))
+                    continue;
+                if (ticket.Status == TicketStatus.Pending)
+                    Inbox.AcceptTicket(id);
+                if (Inbox.TryGet(id, out ticket) &&
+                    (ticket.Status == TicketStatus.Accepted || ticket.Status == TicketStatus.InProgress))
+                    Inbox.CompleteTicket(id);
+            }
+        }
+
         public bool FoundZip2()
         {
             if (!Act1.Zip2FoundingUnlocked && !Act1.IsComplete)
@@ -137,20 +163,12 @@ namespace ElonLifeSim.Core.Services
             return true;
         }
 
-        /// <summary>
-        /// Found X.com after Zip2 is Sold (or force if already allowed). Seeds X.com tickets.
-        /// </summary>
         public bool FoundXCom()
         {
             if (!Companies.TryGet(CompanyContent.Zip2, out var zip2))
                 return false;
-            // Historically capital from Zip2 sale funds X.com — require Zip2 sold OR already founded path.
             if (zip2.Status != CompanyStatus.Sold && zip2.Status != CompanyStatus.Merged)
-            {
-                // Allow founding if Zip2 sold path not taken but player has high money from other outcomes?
-                // Stick to sale unlock for clean progression.
                 return false;
-            }
 
             if (!Companies.Found(CompanyContent.XCom, startingMoney: 80))
                 return false;
@@ -161,7 +179,6 @@ namespace ElonLifeSim.Core.Services
             return true;
         }
 
-        /// <summary>Idempotent delivery of Zip2 problem tickets into the Inbox.</summary>
         public int DeliverZip2Tickets()
         {
             if (Zip2TicketsDelivered)
@@ -201,9 +218,6 @@ namespace ElonLifeSim.Core.Services
             return CompanyProblemsContent.TryGet(problemId, out problem);
         }
 
-        /// <summary>
-        /// Accepts a pending inbox ticket as the active mission.
-        /// </summary>
         public bool AcceptTicket(string ticketId)
         {
             if (!Inbox.AcceptTicket(ticketId))
@@ -222,14 +236,12 @@ namespace ElonLifeSim.Core.Services
             if (!Inbox.TryGet(ActiveTicketId, out var ticket))
                 return false;
 
-            // Auto-unlock ticket destination if progression already allowed it.
             if (!Travel.IsUnlocked(ticket.LocationId))
                 Travel.Unlock(ticket.LocationId);
 
             if (!Travel.TravelForTicket(ticket))
                 return false;
 
-            // Guidance / narrative tickets complete on arrival; company problems stay Accepted for Resolve.
             CompleteGuidanceTicketIfNeeded(ActiveTicketId, ticket.LocationId);
 
             TravelCompleted?.Invoke();
@@ -241,17 +253,12 @@ namespace ElonLifeSim.Core.Services
             if (!Travel.TravelTo(locationId))
                 return false;
 
-            // Complete any guidance tickets targeting this location (accepted or still pending).
             CompleteGuidanceTicketsAtLocation(locationId);
 
             TravelCompleted?.Invoke();
             return true;
         }
 
-        /// <summary>
-        /// Completes non-problem (guidance) tickets when the player reaches their location.
-        /// Company problems remain open until <see cref="ResolveProblem"/>.
-        /// </summary>
         private void CompleteGuidanceTicketIfNeeded(string ticketId, string arrivedLocationId)
         {
             if (string.IsNullOrEmpty(ticketId))
@@ -265,7 +272,6 @@ namespace ElonLifeSim.Core.Services
             if (ticket.Status == TicketStatus.Completed || ticket.Status == TicketStatus.Failed)
                 return;
 
-            // Accept if still pending so CompleteTicket status rules pass.
             if (ticket.Status == TicketStatus.Pending)
                 Inbox.AcceptTicket(ticketId);
 
@@ -288,10 +294,6 @@ namespace ElonLifeSim.Core.Services
             }
         }
 
-        /// <summary>
-        /// Resolves the active (or specified) problem ticket with a choice index.
-        /// Applies company stat deltas, completes the ticket, may unlock X.com after Zip2 sale.
-        /// </summary>
         public bool ResolveProblem(string ticketId, int choiceIndex)
         {
             if (string.IsNullOrEmpty(ticketId))
@@ -301,7 +303,6 @@ namespace ElonLifeSim.Core.Services
             if (choiceIndex < 0 || choiceIndex >= problem.Choices.Count)
                 return false;
 
-            // Ticket must exist and be accepted (or pending — allow resolve after accept).
             if (!Inbox.TryGet(ticketId, out var ticket))
                 return false;
             if (ticket.Status == TicketStatus.Pending)
@@ -323,12 +324,10 @@ namespace ElonLifeSim.Core.Services
             if (ActiveTicketId == ticketId)
                 ActiveTicketId = null;
 
-            // After selling Zip2, X.com can be founded.
             if (problem.CompanyId == CompanyContent.Zip2 &&
                 Companies.TryGet(CompanyContent.Zip2, out var zip2) &&
                 zip2.Status == CompanyStatus.Sold)
             {
-                // Do not auto-found; player founds X.com explicitly. Hint via personal ticket.
                 Inbox.ReceiveTicket(new InboxTicket(
                     id: "found_xcom_hint",
                     companyId: "personal",
@@ -357,7 +356,6 @@ namespace ElonLifeSim.Core.Services
             return ok;
         }
 
-        /// <summary>Whether the player may found Zip2 now.</summary>
         public bool CanFoundZip2()
         {
             if (!Act1.IsComplete && !Act1.Zip2FoundingUnlocked)
@@ -381,6 +379,94 @@ namespace ElonLifeSim.Core.Services
         public IReadOnlyList<ProblemDefinition> ListKnownProblems()
         {
             return CompanyProblemsContent.CreateAll();
+        }
+
+        public SessionSave CaptureSave()
+        {
+            var save = new SessionSave
+            {
+                Act1Beat = (int)Act1.CurrentBeat,
+                Act1Complete = Act1.IsComplete,
+                Focus = Act1.Focus,
+                ThickSkin = Act1.ThickSkin,
+                ExitPlan = Act1.ExitPlan,
+                Act1Money = Act1.Money,
+                Tags = string.Join(",", Act1.Tags),
+                CurrentLocationId = Travel.CurrentLocationId ?? string.Empty,
+                ActiveTicketId = ActiveTicketId ?? string.Empty,
+                Zip2TicketsDelivered = Zip2TicketsDelivered,
+                XComTicketsDelivered = XComTicketsDelivered,
+                HighestCompletedAct = Act1.IsComplete ? 1 : 0,
+                CurrentCampaignAct = Act1.IsComplete ? 2 : 1,
+                CampaignBeatIndex = 0
+            };
+
+            var unlocked = new List<string>();
+            foreach (var loc in Travel.GetUnlockedLocations())
+                unlocked.Add(loc.Id);
+            save.UnlockedLocations = string.Join(",", unlocked);
+
+            foreach (var ticket in Inbox.ListTickets())
+                save.TicketLines.Add(SessionSave.EncodeTicket(ticket));
+            foreach (var company in Companies.ListCompanies())
+                save.CompanyLines.Add(SessionSave.EncodeCompany(company));
+            return save;
+        }
+
+        public bool ApplySave(SessionSave save)
+        {
+            if (save == null)
+                return false;
+
+            Inbox.Clear();
+            Companies.Clear();
+            Act1.Reset();
+            ActiveTicketId = null;
+            LastResolutionNarration = null;
+
+            Travel.RegisterLocations(PrototypeContent.CreateLocations());
+            Companies.RegisterMany(CompanyContent.CreateStartingCompanies());
+
+            var tags = string.IsNullOrEmpty(save.Tags)
+                ? Array.Empty<string>()
+                : save.Tags.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            Act1.Restore(
+                (Act1Progression.Beat)save.Act1Beat,
+                save.Act1Complete,
+                save.Act1Complete,
+                save.Focus,
+                save.ThickSkin,
+                save.ExitPlan,
+                save.Act1Money,
+                tags);
+
+            var unlocked = string.IsNullOrEmpty(save.UnlockedLocations)
+                ? Array.Empty<string>()
+                : save.UnlockedLocations.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            Travel.Restore(
+                string.IsNullOrEmpty(save.CurrentLocationId)
+                    ? PrototypeContent.LocationPretoria
+                    : save.CurrentLocationId,
+                unlocked);
+
+            foreach (var line in save.CompanyLines)
+            {
+                if (SessionSave.TryDecodeCompany(line, out var company))
+                    Companies.Restore(company);
+            }
+
+            foreach (var line in save.TicketLines)
+            {
+                if (SessionSave.TryDecodeTicket(line, out var ticket))
+                    Inbox.RestoreTicket(ticket);
+            }
+
+            ActiveTicketId = string.IsNullOrEmpty(save.ActiveTicketId) ? null : save.ActiveTicketId;
+            Zip2TicketsDelivered = save.Zip2TicketsDelivered;
+            XComTicketsDelivered = save.XComTicketsDelivered;
+            HasStarted = true;
+            SessionStarted?.Invoke();
+            return true;
         }
     }
 }

@@ -124,5 +124,28 @@ namespace ElonLifeSim.Core.Services
             if (CurrentLocationId != null)
                 _unlocked.Add(CurrentLocationId);
         }
+
+        /// <summary>Restores unlocks and current location without treating it as a fresh start.</summary>
+        public void Restore(string currentLocationId, IEnumerable<string> unlockedIds)
+        {
+            _unlocked.Clear();
+            if (unlockedIds != null)
+            {
+                foreach (var id in unlockedIds)
+                {
+                    if (!string.IsNullOrEmpty(id) && _locations.ContainsKey(id))
+                        _unlocked.Add(id);
+                }
+            }
+
+            if (!string.IsNullOrEmpty(currentLocationId) && _locations.ContainsKey(currentLocationId))
+            {
+                _unlocked.Add(currentLocationId);
+                var previous = CurrentLocationId;
+                CurrentLocationId = currentLocationId;
+                if (!string.Equals(previous, currentLocationId, StringComparison.Ordinal))
+                    LocationChanged?.Invoke(previous, currentLocationId);
+            }
+        }
     }
 }

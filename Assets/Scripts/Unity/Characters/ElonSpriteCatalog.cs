@@ -49,6 +49,10 @@ namespace ElonLifeSim.Unity.Characters
                     loaded.Add(s);
             }
 
+            // Authored walk_00.. play in file order. Facing is SpriteRenderer.flipX.
+            if (loaded.Count >= 3)
+                return loaded.ToArray();
+
             var idle = LoadIdle(locationId, actId);
             var playable = DistinctSameFacing(loaded, idle);
             if (playable.Count >= 2)

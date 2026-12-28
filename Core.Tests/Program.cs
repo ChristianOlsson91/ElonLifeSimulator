@@ -61,8 +61,7 @@ namespace ElonLifeSim.Core.Tests
             // Elon era swap: shipped location → era (+ resource keys); act hook ignored
             Run("ElonEra_LocationMappingAndResourceKeys", TestElonEraLocationMappingAndResourceKeys);
             Run("ElonEra_SwapOnTravelLocationChanged", TestElonEraSwapOnTravelLocationChanged);
-            Run("DebugJump_F1F2F3_MapsAndUnlockTravelWithoutAct1", TestDebugJumpF1F2F3);
-            Run("DebugJump_F4F5_MissingAsPlaceOnCurrentRegistry", TestDebugJumpF4F5Missing);
+            Run("SaveLoad_RoundTrip_PreservesAct1AndLocation", TestSaveLoadRoundTrip);
             Run("HudExclusivity_ToggleOpenCloseAndDialogueClears", TestHudPanelExclusivity);
             Run("HudExclusivity_MenuAndStory", TestHudPanelMenuAndStory);
             Run("UiStyleTokens_HierarchyAndCopy", TestUiStyleTokens);
@@ -159,27 +158,18 @@ namespace ElonLifeSim.Core.Tests
         {
             var act1 = new Act1Progression();
             act1.Begin();
-            Assert(act1.CurrentBeat == Act1Progression.Beat.HomeIntro, "home");
+            Assert(act1.CurrentBeat == Act1Progression.Beat.HomeChoice, "home");
             Assert(act1.GetCurrentDialogue() != null, "home dialogue");
-            Assert(act1.GetCurrentDialogue().Id == "act1_home_intro", "home id");
+            Assert(act1.GetCurrentDialogue().Id == "act1_home_choice", "home id");
 
-            Assert(act1.Advance(), "to school");
-            Assert(act1.CurrentBeat == Act1Progression.Beat.SchoolStaircase, "school");
-            Assert(act1.GetCurrentDialogue().Id == "act1_school_staircase", "school id");
+            foreach (var beat in Act1Progression.OrderedBeats)
+            {
+                Assert(act1.CurrentBeat == beat, "beat " + beat);
+                Assert(act1.GetCurrentDialogue() != null, "dialogue " + beat);
+                Assert(act1.Advance(), "advance " + beat);
+            }
 
-            Assert(act1.Advance(), "to library");
-            Assert(act1.CurrentBeat == Act1Progression.Beat.LibraryEncyclopedia, "library");
-            Assert(act1.GetCurrentDialogue().Id == "act1_library_encyclopedia", "lib id");
-
-            Assert(act1.Advance(), "to tech");
-            Assert(act1.CurrentBeat == Act1Progression.Beat.RocketsComputersPhysics, "tech");
-            Assert(act1.GetCurrentDialogue().Id == "act1_rockets_computers_physics", "tech id");
-
-            Assert(act1.Advance(), "to leave");
-            Assert(act1.CurrentBeat == Act1Progression.Beat.LeaveForCanada, "leave");
-            Assert(act1.GetCurrentDialogue().Id == "act1_leave_for_canada", "leave id");
-
-            Assert(act1.Advance(), "complete");
+            Assert(act1.IsComplete, "complete");
             Assert(act1.IsComplete, "complete");
             Assert(act1.CanadaUnlocked, "canada flag");
             Assert(act1.Zip2FoundingUnlocked, "zip2 flag");
@@ -364,7 +354,7 @@ namespace ElonLifeSim.Core.Tests
             var session = new GameSession();
             session.StartNewGame();
             Assert(session.HasStarted, "started");
-            Assert(session.Act1.CurrentBeat == Act1Progression.Beat.HomeIntro, "act1 start");
+            Assert(session.Act1.CurrentBeat == Act1Progression.Beat.HomeChoice, "act1 start");
 
             CompleteAct1(session);
             Assert(session.Act1.CanadaUnlocked || session.Travel.IsUnlocked(PrototypeContent.LocationToronto), "canada");
@@ -608,99 +598,21 @@ namespace ElonLifeSim.Core.Tests
                 "current after palo");
         }
 
-        private static void TestDebugJumpF1F2F3()
+        private static void TestSaveLoadRoundTrip()
         {
-            var f1 = DebugLocationJumpMap.ForKey(1);
-            var f2 = DebugLocationJumpMap.ForKey(2);
-            var f3 = DebugLocationJumpMap.ForKey(3);
-            Assert(f1.LocationId == PrototypeContent.LocationPretoria, "F1 location");
-            Assert(f2.LocationId == PrototypeContent.LocationToronto, "F2 location");
-            Assert(f3.LocationId == PrototypeContent.LocationPaloAlto, "F3 location");
-            Assert(f1.EraFolder == "01_young_sa", "F1 era " + f1.EraFolder);
-            Assert(f2.EraFolder == "02_young_adult_90s", "F2 era " + f2.EraFolder);
-            Assert(f3.EraFolder == "03_early_2000s", "F3 era " + f3.EraFolder);
-            Assert(f1.PlaceExists && f2.PlaceExists && f3.PlaceExists, "F1–F3 places exist");
-            Assert(f1.EraFolder != f2.EraFolder && f2.EraFolder != f3.EraFolder && f1.EraFolder != f3.EraFolder,
-                "F1–F3 eras differ");
-
-            Assert(ElonEraResolver.IdleResourceKey(f1.LocationId)
-                   == "Characters/Elon/01_young_sa/elon_young_sa_idle", "F1 idle");
-            Assert(ElonEraResolver.PortraitResourceKey(f1.LocationId)
-                   == "Characters/Elon/01_young_sa/elon_young_sa_portrait", "F1 portrait");
-            Assert(ElonEraResolver.IdleResourceKey(f2.LocationId)
-                   == "Characters/Elon/02_young_adult_90s/elon_young_adult_idle", "F2 idle");
-            Assert(ElonEraResolver.PortraitResourceKey(f2.LocationId)
-                   == "Characters/Elon/02_young_adult_90s/elon_young_adult_portrait", "F2 portrait");
-            Assert(ElonEraResolver.IdleResourceKey(f3.LocationId)
-                   == "Characters/Elon/03_early_2000s/elon_early2000s_idle", "F3 idle");
-            Assert(ElonEraResolver.PortraitResourceKey(f3.LocationId)
-                   == "Characters/Elon/03_early_2000s/elon_early2000s_portrait", "F3 portrait");
-
-            // Unlock + TravelTo on TravelService — no Act1 complete, no GameSession.TravelTo.
             var session = new GameSession();
             session.StartNewGame();
-            Assert(!session.Act1.IsComplete, "act1 not complete");
-            Assert(!session.Travel.IsUnlocked(PrototypeContent.LocationToronto), "toronto locked until jump");
-            Assert(!session.Travel.IsUnlocked(PrototypeContent.LocationPaloAlto), "palo locked until jump");
+            Assert(session.AdvanceAct1Beat(), "advance once");
+            var captured = session.CaptureSave();
+            string text = captured.Serialize();
+            Assert(SessionSave.TryParse(text, out var parsed), "parse");
 
-            string eraFromEvent = null;
-            session.Travel.LocationChanged += (_, id) =>
-                eraFromEvent = ElonEraResolver.EraFolderForLocation(id);
-
-            var r1 = DebugLocationJumpMap.TryJump(session.Travel, 1);
-            Assert(!r1.PlaceMissing, "F1 not missing");
-            Assert(r1.ToLocationId == PrototypeContent.LocationPretoria, "F1 stays/goes pretoria");
-            Assert(r1.EraFolder == "01_young_sa", "F1 result era");
-            Assert(r1.Log == DebugLocationJumpMap.FormatLog(r1.FromLocationId, r1.ToLocationId, r1.EraFolder, false),
-                "F1 log");
-            Assert(r1.Log.Contains("[DebugJump]") && r1.Log.Contains("era=01_young_sa"), "F1 log tags");
-            Assert(!session.Act1.IsComplete, "F1 did not complete act1");
-
-            var r2 = DebugLocationJumpMap.TryJump(session.Travel, 2);
-            Assert(r2.Moved, "F2 moved");
-            Assert(r2.ToLocationId == PrototypeContent.LocationToronto, "F2 toronto");
-            Assert(r2.EraFolder == "02_young_adult_90s", "F2 era");
-            Assert(eraFromEvent == "02_young_adult_90s", "LocationChanged era F2");
-            Assert(session.Travel.CurrentLocationId == PrototypeContent.LocationToronto, "travel current F2");
-            Assert(session.Travel.IsUnlocked(PrototypeContent.LocationToronto), "F2 unlocked toronto");
-            Assert(!session.Act1.IsComplete, "F2 did not play act1");
-            Assert(r2.Log == "[DebugJump] pretoria → toronto | era=02_young_adult_90s", "F2 log exact: " + r2.Log);
-
-            var r3 = DebugLocationJumpMap.TryJump(session.Travel, 3);
-            Assert(r3.Moved, "F3 moved");
-            Assert(r3.ToLocationId == PrototypeContent.LocationPaloAlto, "F3 palo");
-            Assert(r3.EraFolder == "03_early_2000s", "F3 era");
-            Assert(eraFromEvent == "03_early_2000s", "LocationChanged era F3");
-            Assert(!session.Act1.IsComplete, "F3 did not play act1");
-            Assert(r3.Log == "[DebugJump] toronto → palo_alto | era=03_early_2000s", "F3 log exact: " + r3.Log);
-        }
-
-        private static void TestDebugJumpF4F5Missing()
-        {
-            var registry = PrototypeContent.CreateLocations();
-            var f4 = DebugLocationJumpMap.ForKey(4, registry);
-            var f5 = DebugLocationJumpMap.ForKey(5, registry);
-            Assert(!f4.PlaceExists, "F4 modern not a registered place");
-            Assert(f4.EraFolder == "04_modern", "F4 era target");
-            Assert(!f5.PlaceExists, "F5 mars not a registered place");
-            Assert(f5.EraFolder == "05_mars", "F5 era target");
-
-            var travel = new TravelService();
-            travel.RegisterLocations(registry);
-            travel.SetStartingLocation(PrototypeContent.LocationPretoria);
-
-            var r4 = DebugLocationJumpMap.TryJump(travel, 4);
-            Assert(r4.PlaceMissing, "F4 missing as place");
-            Assert(!r4.Moved, "F4 did not travel");
-            Assert(travel.CurrentLocationId == PrototypeContent.LocationPretoria, "F4 stayed");
-            Assert(r4.Log.Contains("[DebugJump]") && r4.Log.Contains("era=04_modern") && r4.Log.Contains("missing as place"),
-                "F4 log: " + r4.Log);
-
-            var r5 = DebugLocationJumpMap.TryJump(travel, 5);
-            Assert(r5.PlaceMissing, "F5 missing as place");
-            Assert(!r5.Moved, "F5 did not travel");
-            Assert(travel.CurrentLocationId == PrototypeContent.LocationPretoria, "F5 stayed");
-            Assert(r5.Log.Contains("era=05_mars") && r5.Log.Contains("missing as place"), "F5 log: " + r5.Log);
+            var loaded = new GameSession();
+            Assert(loaded.ApplySave(parsed), "apply");
+            Assert(loaded.HasStarted, "started");
+            Assert(loaded.Act1.CurrentBeat == session.Act1.CurrentBeat, "beat restored");
+            Assert(loaded.Travel.CurrentLocationId == PrototypeContent.LocationPretoria, "location");
+            Assert(loaded.Inbox.Count == session.Inbox.Count, "inbox count");
         }
 
         private static void TestHudPanelExclusivity()
@@ -1045,10 +957,13 @@ namespace ElonLifeSim.Core.Tests
         {
             string root = FindRepoRoot();
             string hud = File.ReadAllText(Path.Combine(root, "Assets", "Scripts", "Unity", "UI", "GameplayHudBuilder.cs"));
-            Assert(hud.IndexOf("CreateTopBarNav", StringComparison.Ordinal) >= 0, "builder creates top-bar nav");
-            Assert(hud.IndexOf("NavInbox", StringComparison.Ordinal) >= 0, "NavInbox exists");
-            Assert(hud.IndexOf("TopBarLayout.NavButton", StringComparison.Ordinal) >= 0, "builder uses TopBarLayout");
-            Assert(hud.IndexOf("TopBarLayout.NavLabels", StringComparison.Ordinal) >= 0, "labels come from TopBarLayout");
+            Assert(hud.IndexOf("CreateTopBarNav", StringComparison.Ordinal) < 0, "no top-bar nav buttons");
+            Assert(hud.IndexOf("NavInbox", StringComparison.Ordinal) < 0, "Inbox is not a HUD button");
+            Assert(hud.IndexOf("MenuInbox", StringComparison.Ordinal) >= 0, "Inbox opens from Esc menu");
+            Assert(hud.IndexOf("MenuMap", StringComparison.Ordinal) >= 0, "Map opens from Esc menu");
+            Assert(hud.IndexOf("MenuCompanies", StringComparison.Ordinal) >= 0, "Companies opens from Esc menu");
+            Assert(hud.IndexOf("MenuStory", StringComparison.Ordinal) >= 0, "Story opens from Esc menu");
+            Assert(hud.IndexOf("CreateCenteredSheet", StringComparison.Ordinal) >= 0, "centered 720x480 sheets");
             Assert(hud.IndexOf("HudStatusCopy.ActLineForLocation", StringComparison.Ordinal) >= 0, "act copy wired");
             Assert(hud.IndexOf("DialogueStripLayout", StringComparison.Ordinal) >= 0, "dialogue strip tokens");
             Assert(hud.IndexOf("HUD_Canvas", StringComparison.Ordinal) >= 0, "single HUD canvas name");
@@ -1066,7 +981,7 @@ namespace ElonLifeSim.Core.Tests
             Assert(setup.IndexOf("WorldBackdropTokens.BackdropRootName", StringComparison.Ordinal) >= 0,
                 "named WorldBackdrop root");
             Assert(setup.IndexOf("WallName", StringComparison.Ordinal) >= 0, "wall band in world setup");
-            Assert(setup.IndexOf("DebugLocationJump.Ensure", StringComparison.Ordinal) >= 0, "F1-F5 still ensured");
+            Assert(setup.IndexOf("DebugLocationJump.Ensure", StringComparison.Ordinal) < 0, "no shipping era-jump");
 
             string inbox = File.ReadAllText(Path.Combine(root, "Assets", "Scripts", "Unity", "UI", "InboxUI.cs"));
             Assert(inbox.IndexOf("hud.Close()", StringComparison.Ordinal) >= 0, "Inbox Close dismisses");
@@ -1117,7 +1032,7 @@ namespace ElonLifeSim.Core.Tests
             Assert(setup.IndexOf("ApplyVignetteTint", StringComparison.Ordinal) >= 0, "Left/Right/Top get VignetteAlpha");
             Assert(setup.IndexOf("7.4f", StringComparison.Ordinal) < 0, "no 6wu slabs at ±7.4");
             Assert(setup.IndexOf(", 6f, 10f", StringComparison.Ordinal) < 0, "no 6wu side scale");
-            Assert(setup.IndexOf("DebugLocationJump.Ensure", StringComparison.Ordinal) >= 0, "F1-F5 still ensured");
+            Assert(setup.IndexOf("DebugLocationJump.Ensure", StringComparison.Ordinal) < 0, "no shipping era-jump");
             Assert(setup.IndexOf("FilterMode.Point", StringComparison.Ordinal) >= 0
                    || File.ReadAllText(Path.Combine(root, "Assets", "Scripts", "Unity", "Characters", "ElonSpriteCatalog.cs"))
                        .IndexOf("FilterMode.Point", StringComparison.Ordinal) >= 0,

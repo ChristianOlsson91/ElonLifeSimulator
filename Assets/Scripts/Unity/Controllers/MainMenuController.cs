@@ -12,6 +12,7 @@ namespace ElonLifeSim.Unity.Controllers
     public sealed class MainMenuController : MonoBehaviour
     {
         [SerializeField] private Button newGameButton;
+        [SerializeField] private Button continueButton;
         [SerializeField] private Button quitButton;
         [SerializeField] private Text titleText;
         [SerializeField] private Text subtitleText;
@@ -20,6 +21,8 @@ namespace ElonLifeSim.Unity.Controllers
         {
             if (newGameButton == null)
                 newGameButton = FindButtonByName("NewGameButton");
+            if (continueButton == null)
+                continueButton = FindButtonByName("ContinueButton");
             if (quitButton == null)
                 quitButton = FindButtonByName("QuitButton");
             if (titleText == null)
@@ -43,6 +46,14 @@ namespace ElonLifeSim.Unity.Controllers
                 quitButton.onClick.RemoveAllListeners();
                 quitButton.onClick.AddListener(OnQuit);
             }
+
+            if (continueButton != null)
+            {
+                continueButton.onClick.RemoveAllListeners();
+                continueButton.onClick.AddListener(OnContinue);
+                continueButton.interactable = GameBootstrap.HasSave();
+                continueButton.gameObject.SetActive(GameBootstrap.HasSave());
+            }
         }
 
         private void Update()
@@ -62,6 +73,26 @@ namespace ElonLifeSim.Unity.Controllers
 
             bootstrap.StartNewGame();
             SceneManager.LoadScene(PrototypeContent.SceneSouthAfrica);
+        }
+
+        public void OnContinue()
+        {
+            var bootstrap = GameBootstrap.Instance;
+            if (bootstrap == null)
+            {
+                var go = new GameObject("GameBootstrap");
+                bootstrap = go.AddComponent<GameBootstrap>();
+            }
+
+            if (!bootstrap.LoadGame())
+            {
+                OnNewGame();
+                return;
+            }
+
+            var loc = bootstrap.Session?.Travel.CurrentLocationId;
+            var scene = PrototypeContent.GetSceneForLocation(loc) ?? PrototypeContent.SceneSouthAfrica;
+            SceneManager.LoadScene(scene);
         }
 
         public void OnQuit()
